@@ -432,6 +432,12 @@ int main()
     handle_input(0); handle_input(AVM_BUTTON_A); handle_input(0);
     require(handle_input(AVM_BUTTON_A)==INPUT_DISMISS_PET && !std::memcmp(&pet_ui_before,&game,sizeof game),"dismissal resolves inside UI frame");
     require(dismiss_pet(ui.use_target) && !game.monsters[13].type && game.turns==uint8_t(pet_ui_before.turns+1),"confirmed dismissal turn/free slot");
+    ui={}; ui.mode=END_PENDING; ui.previous_buttons=AVM_BUTTON_A;
+    require(handle_input(AVM_BUTTON_A)==INPUT_NONE && ui.mode==END_PENDING,"death wait ignored a held button");
+    handle_input(0);
+    require(handle_input(AVM_BUTTON_U)==INPUT_NONE && ui.mode==END_PENDING,"death wait ignored a direction press");
+    handle_input(0);
+    require(handle_input(AVM_BUTTON_B)==INPUT_NONE && ui.mode==END,"death wait did not reach the death screen");
     std::puts("equipment, scroll, wand, inventory, spell and feature UI flow passed");
     return 0;
 }

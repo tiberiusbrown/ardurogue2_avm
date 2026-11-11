@@ -245,6 +245,13 @@ __attribute__((noinline)) InputAction handle_input(uint8_t buttons)
     InputAction pending = INPUT_NONE;
     uint8_t edges = static_cast<uint8_t>(buttons & ~ui.previous_buttons);
     ui.previous_buttons = buttons;
+    if(ui.mode == END_PENDING) {
+        if(edges & (AVM_BUTTON_A | AVM_BUTTON_B)) {
+            ui.mode = END;
+            ui.dirty = true;
+        }
+        return INPUT_NONE;
+    }
     if(ui.mode == PLAY && studying()) {
         if(edges & AVM_BUTTON_B) {
             status_clear(); cancel_study(); ui.dirty = true;

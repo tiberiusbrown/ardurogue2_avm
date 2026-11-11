@@ -1019,6 +1019,7 @@ __attribute__((noinline)) void render()
     case FULL_MAP: render_full_map(); break;
     case OBJECT_MAP: render_full_map(); break;
     case END: render_end(); break;
+    case END_PENDING: render_play(); break;
     }
     avm_display(false);
     ui.dirty = false;

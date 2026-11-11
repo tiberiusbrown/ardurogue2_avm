@@ -59,6 +59,19 @@ char capitalized(char c)
     return c >= 'a' && c <= 'z' ? static_cast<char>(c - 'a' + 'A') : c;
 }
 
+// RAM words copy natively; program-space words need the explicit *_P copy.
+static void copy_status_text(char* dst, const char* src, uint8_t count)
+{
+    memcpy(dst, src, count);
+}
+
+#if defined(__AVM__)
+static void copy_status_text(char* dst, const char AVM_PROGMEM* src, uint8_t count)
+{
+    memcpy_P(dst, src, count);
+}
+#endif
+
 // Cache each character once, especially for program-space strings. Scratch
 // belongs to these shallow helpers and is gone before status paging redraws.
 template<typename Pointer>
@@ -83,7 +96,7 @@ __attribute__((noinline)) Pointer draw_status_word(Pointer word, bool capitalize
         uint8_t count = length > 24 ? 24 : static_cast<uint8_t>(length);
         // Width measurement already found the word boundary. The native copy
         // preserves RAM/program address spaces and avoids a second VM scan.
-        memcpy(buf, scan, count);
+        copy_status_text(buf, scan, count);
         buf[count] = 0;
         if(capitalize && scan == word) buf[0] = capitalized(buf[0]);
         x = static_cast<uint8_t>(avm_draw_text(x, y, buf).x);
@@ -145,7 +158,7 @@ void status_formatted_number(uint8_t value, char sign)
 {
     // At most '+255' or '-255', followed by NUL.
     char buf[5];
-    snprintf(buf, sizeof buf, sign ? F("%+d") : F("%d"),
+    snprintf_P(buf, sizeof buf, sign ? F("%+d") : F("%d"),
              sign == '-' ? -static_cast<int>(value) : static_cast<int>(value));
     status_word(buf);
 }

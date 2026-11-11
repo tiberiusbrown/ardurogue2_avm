@@ -457,18 +457,34 @@ static bool sacrifice(uint8_t slot) {
     default: return improve_equipped();
     }
 }
+// Names the item as it was before the change; the inventory shows the new state.
+template<typename Light>
+static bool report_light_before(Item before, Item after, Light light) {
+    if(before.info == after.info) return false;
+    status_capitalize(); status(light); status(before, '.');
+    return true;
+}
 static bool pool(Item& item) {
     Item previous = item;
     uint8_t outcome = roll(5);
     if(outcome < 2 && !is_equipment(item.type)) outcome = 4;
-    if(outcome == 0) set_equipment_enchant(item, equipment_enchant(item) + 1);
-    else if(outcome == 1) set_equipment_enchant(item, equipment_enchant(item) - 1);
-    else if(outcome == 2) set_curse(item, false);
-    else if(outcome == 3) set_curse(item, true);
+    if(outcome < 2) {
+        set_equipment_enchant(item, equipment_enchant(item) + (outcome == 0 ? 1 : -1));
+        return report_light_before(previous, item, outcome == 0 ?
+            F("A radiant light shines around") : F("A sickly light shines around"));
+    }
+    if(outcome == 2) set_curse(item, false);
+    else if(outcome == 3) {
+        set_curse(item, true);
+        return report_light_before(previous, item, F("A malevolent light shines around"));
+    }
     else if(is_wand(item.type)) {
         uint8_t charges = wand_charges(item);
         set_wand_charges(item, charges > 12 ? 15 : charges + 3);
-    } else if(is_equipment(item.type)) set_equipment_enchant(item, equipment_enchant(item) + 1);
+    } else if(is_equipment(item.type)) {
+        set_equipment_enchant(item, equipment_enchant(item) + 1);
+        return report_light_before(previous, item, F("A radiant light shines around"));
+    }
     else if(item_value(item) < ITEM_VALUE_MASK) set_item_value(item, item_value(item) + 1);
     return report_item_change(previous, item);
 }

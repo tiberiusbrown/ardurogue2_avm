@@ -89,7 +89,7 @@ extern "C" int main()
         if(session.ended) {
             save_finished_game();
             ui.has_save = false;
-            ui.mode = END;
+            ui.mode = END_PENDING; // Keep the final play frame until the next press.
             session.ended = false;
             ui.dirty = true;
         }
