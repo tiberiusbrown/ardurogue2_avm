@@ -84,6 +84,30 @@ int main() {
         check(metric.deaths==1 && metric.player_deaths==1 && metric.friendly_damage==14,"pet death telemetry");
         damage_monster(12,255,true);
         check(metric.deaths==1 && metric.friendly_damage==14 && !c.data.floors.back().pets[0].damage_absorbed,"dead slot emits duplicate pet damage");
+        // Feeding thresholds: only a passive dog can be fed, and it needs a spare ration
+        // and a free roster slot. A provoked dog is never offered food.
+        arena(); monster(0,{21,15},DOG,6); game.monsters[0].stun=0;
+        check(!choose_dog_feeding(0),"passive dog fed without food");
+        game.inventory[0]={FOOD,1};
+        check(!choose_dog_feeding(0),"passive dog fed with its only ration");
+        game.inventory[0]={FOOD,2};
+        check(choose_dog_feeding(0),"passive dog refused a spare ration");
+        game.monsters[0].state=MON_AGGRO; game.inventory[0]={FOOD,2};
+        check(!choose_dog_feeding(0),"provoked dog offered food");
+        for(uint8_t s=12;s<16;++s) monster(s,{uint8_t(30+s),5},SNAKE);
+        game.monsters[0].state=0;
+        check(!choose_dog_feeding(0),"full roster accepted a dog");
+        // A provoked dog is a melee target: the agent strikes it instead of waiting.
+        arena(); monster(0,{21,15},DOG,6); game.monsters[0].state=MON_AGGRO; game.monsters[0].stun=0;
+        OmniscientAgent unfed;
+        auto guarded=unfed.choose_action({game,0,0});
+        check(guarded.kind==ActionKind::Move && guarded.dx==1 && guarded.dy==0,
+              "omniscient agent did not strike an adjacent provoked dog");
+        // A fed-eligible passive dog is the one case where the agent bumps into it.
+        arena(); monster(0,{21,15},DOG,6); game.monsters[0].stun=0; game.inventory[0]={FOOD,2};
+        OmniscientAgent feeder;
+        auto offered=feeder.choose_action({game,0,0});
+        check(offered.kind==ActionKind::Move && offered.dx==1 && offered.dy==0,"agent declined to offer food to an adjacent passive dog");
         std::cout<<"pet agents, observations and telemetry passed\n"; return 0;
     } catch(const std::exception& e) { std::cerr<<e.what()<<'\n'; return 1; }
 }

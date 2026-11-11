@@ -97,6 +97,11 @@ never deliberately attack another companion or the player. Stun, slowing,
 blindness, confusion, fear, weakening, invisibility, and species abilities use
 the existing monster fields and effects.
 
+Companions never strike passive monsters. Wandering bats and dogs, and mimics
+still disguised as items, stay untouched until something provokes them. A
+companion's strike makes its target aggressive, even when the blow misses, so
+the target fights back as it would after a player attack.
+
 Pet kills of eligible hostiles give full player XP and ordinary score, including
 Wisdom bonuses and the Lord's Yendor drop. Rewardless summoned enemies remain
 rewardless. Killing or dismissing a companion gives no XP, score, mana, or loot.
@@ -112,18 +117,19 @@ to help an injured companion.
 
 Natural pet recovery gives one HP every 32 ordinary turns while not fighting,
 never above maximum HP. A pet that attacked or was attacked during that turn
-cannot recover even if its last opponent died. Nearby detected enemies also
-prevent recovery. Recovery is silent. A tamed Troll additionally retains its
-ordinary species regeneration. Routine following and recall do not interrupt
-study. Visible fighting, traps, deaths, and other meaningful messages do.
-Routine creature attacks emit at most one battle message per turn and reuse
-existing action feedback when present; deaths and traps still report separately.
+cannot recover even if its last opponent died. Nearby aggressive enemies also
+prevent recovery; passive monsters do not. Recovery is silent. A tamed Troll
+additionally retains its ordinary species regeneration. Routine following and
+recall do not interrupt study. Visible fighting, traps, deaths, and other
+meaningful messages do. Routine creature attacks emit at most one battle message
+per turn and reuse existing action feedback when present; deaths and traps still
+report separately.
 
 ## Taming
 
 All three methods use one authoritative conversion function. Success copies
 species, HP, stun, conditions, and state into a free companion slot, then clears
-the hostile slot. It is permanent. Bat, Snake, Rattlesnake, Goblin, Orc,
+the hostile slot. It is permanent. Bat, Dog, Snake, Rattlesnake, Goblin, Orc,
 Tarantula, and Hobgoblin are ordinarily tameable. Troll and Griffin resist.
 Zombie, Phantom, Mimic, Incubus, Dragon, Fallen Angel, Lord, rewardless hostile
 summons, and already friendly creatures are immune.
@@ -166,6 +172,31 @@ weight 5/8, Spider 2/8, Wisp 1/8. It costs no MP, is permanent, and respects saf
 placement and species/cap restrictions. A failed grant falls back to its usual
 blessing. The altar remains one-shot, with its other rewards and hostile
 summoning risks intact. It grants no Golems.
+
+## Feeding dogs
+
+Dogs are a fourth taming route. A dog wanders passively, like a bat, on floors
+0–3. Each eligible floor has a 15% chance of containing one dog, which replaces
+an ordinary encounter at a seeded slot. The schedule has its own seed domain, so
+ordinary encounter draws are unchanged. A dog has 4 HP, 2 STR, 4 DEX, speed 4,
+no armor, and 3 XP.
+
+A passive dog is never meleed. Bumping into one asks **Give the dog some food?**
+After no, nothing happens and no turn passes. After yes:
+
+- With a free companion slot, one food ration is spent and the dog joins as a
+  companion. The status reads **The dog hungrily devours some food.**
+- With a full roster, the ration is still spent with the same status, but the
+  dog does not join and remains hostile.
+- Without food, the status reads **You have no food to give.** and no turn passes.
+
+Feeding succeeds with certainty when a slot is free. A spent ration costs one
+ordinary turn. Scrolls, potions, and wands can still tame a dog like a bat.
+
+A dog becomes provoked when a player spell, wand, potion, scroll, or arrow strikes
+it. A provoked dog pursues and bites, and bumping into it attacks it like any other
+enemy. Provoked dogs cannot be pacified: food is never offered for them, so feeding
+applies only to passive dogs. Companions never strike passive dogs; see Combat above.
 
 ## Persistence and simulation
 

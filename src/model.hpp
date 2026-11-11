@@ -48,6 +48,13 @@ constexpr uint8_t LATE_HEALTH_PERCENT = 65;
 constexpr uint8_t PHANTOM_STRENGTH = 4;
 constexpr uint8_t PHANTOM_DEXTERITY = 3;
 constexpr uint8_t PHANTOM_HEALTH = 10;
+// Dogs wander passively like bats until provoked; feeding one tames it.
+constexpr uint8_t DOG_STRENGTH = 2;
+constexpr uint8_t DOG_DEXTERITY = 4;
+constexpr uint8_t DOG_SPEED = 4;
+constexpr uint8_t DOG_ARMOR = 0;
+constexpr uint8_t DOG_HEALTH = 4;
+constexpr uint8_t DOG_XP = 3;
 constexpr uint8_t NONE = 0xff;
 constexpr uint8_t SAVE_MAGIC = 0xa7;
 // Room descriptors are generation scratch, no longer part of the saved layout.
@@ -302,8 +309,11 @@ constexpr bool is_stackable(uint8_t type) { return type == FOOD || is_ammo(type)
 enum MonsterType : uint8_t {
     NO_MONSTER, BAT, SNAKE, RATTLESNAKE, ZOMBIE, GOBLIN,
     PHANTOM, ORC, TARANTULA, HOBGOBLIN, MIMIC, INCUBUS,
-    TROLL, GRIFFIN, DRAGON, ANGEL, LORD, HOUND, SPIDER, WISP, GOLEM, MONSTER_TYPES
+    TROLL, GRIFFIN, DRAGON, ANGEL, LORD, HOUND, SPIDER, WISP, GOLEM, DOG, MONSTER_TYPES
 };
+// Dogs are appended after the summoned species to keep saved IDs stable, so
+// roster-order threat heuristics use this rank, which places dogs with bats.
+constexpr uint8_t monster_rank(uint8_t type) { return type == DOG ? BAT : type; }
 
 inline const char PROGMEM* monster_name(uint8_t type)
 {
@@ -326,6 +336,7 @@ inline const char PROGMEM* monster_name(uint8_t type)
     case LORD: return F("Lord of Darkness");
     case HOUND: return F("hound"); case SPIDER: return F("spider");
     case WISP: return F("wisp"); case GOLEM: return F("golem");
+    case DOG: return F("dog");
     default: return F("foe");
     }
 }
@@ -334,7 +345,7 @@ inline const char PROGMEM* monster_name(uint8_t type)
 constexpr uint8_t tame_resistance(uint8_t type) {
     switch(type) {
     case BAT: case SNAKE: case RATTLESNAKE: case GOBLIN: case ORC:
-    case TARANTULA: case HOBGOBLIN: return 0;
+    case TARANTULA: case HOBGOBLIN: case DOG: return 0;
     case TROLL: case GRIFFIN: return 50;
     default: return 100;
     }
@@ -346,7 +357,9 @@ enum MonsterFlag : uint16_t {
     MON_POISON = 1u << 4, MON_VAMPIRE = 1u << 5,
     MON_CONFUSE_HIT = 1u << 6, MON_PARALYZE_HIT = 1u << 7,
     MON_FIRE_BREATH = 1u << 8, MON_OPENER = 1u << 9,
-    MON_SEE_INVIS = 1u << 10
+    MON_SEE_INVIS = 1u << 10,
+    // Passive wanderers move randomly until an attack or item provokes them.
+    MON_WANDERS = 1u << 11
 };
 struct MonsterInfo {
     uint16_t flags;

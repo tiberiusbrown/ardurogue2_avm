@@ -27,7 +27,7 @@ constexpr uint8_t later_stat(uint8_t value, uint8_t percent) {
 }
 static const MonsterInfo PROGMEM monster_table[] = {
     {0, 0, 0, 0, 0, 0, 0},
-    {0, 1, 6, 8, 0, 1, 1},                         // bat
+    {MON_WANDERS, 1, 6, 8, 0, 1, 1},               // bat
     {MON_MEAN, 2, 3, 3, 0, 3, 2},                // snake
     {MON_MEAN | MON_POISON, 3, 3, 3, 0, 4, 3}, // rattlesnake
     {MON_MEAN | MON_OPENER, 3, 2, 2, 0, 6, 5}, // zombie
@@ -51,7 +51,8 @@ static const MonsterInfo PROGMEM monster_table[] = {
     ,{MON_SEE_INVIS, 4, 5, 3, 1, 14, 0}, // hound
     {MON_POISON, 4, 4, 4, 1, 18, 0}, // spider
     {MON_SEE_INVIS, 3, 4, 4, 0, 10, 0}, // wisp
-    {MON_OPENER, 7, 3, 7, 5, 36, 0} // golem
+    {MON_OPENER, 7, 3, 7, 5, 36, 0}, // golem
+    {MON_WANDERS, DOG_STRENGTH, DOG_DEXTERITY, DOG_SPEED, DOG_ARMOR, DOG_HEALTH, DOG_XP} // dog
 };
 
 static_assert(sizeof(monster_table) == MONSTER_TYPES * sizeof(MonsterInfo), "monster roster/table disagree");
@@ -80,6 +81,7 @@ uint8_t monster_strength(uint8_t type)
 {
     uint8_t value = type < MONSTER_TYPES ? monster_table[type].strength : 0;
     if(type == PHANTOM) return BALANCE_VALUE("phantom-strength", PHANTOM_STRENGTH);
+    if(type == DOG) return BALANCE_VALUE("dog-strength", DOG_STRENGTH);
 #if defined(ARDUROGUE2_SIM)
     if(type >= ORC && type <= LORD) value = static_cast<uint8_t>((value * BALANCE_VALUE("late-strength-percent", LATE_STRENGTH_PERCENT) + 99) / 100);
     if(game.has_amulet) value = static_cast<uint8_t>((value * BALANCE_VALUE("ascent-strength-percent", 100) + 99) / 100);
@@ -91,6 +93,7 @@ uint8_t monster_dexterity(uint8_t type)
 {
     uint8_t value = type < MONSTER_TYPES ? monster_table[type].dexterity : 0;
     if(type == PHANTOM) return BALANCE_VALUE("phantom-dexterity", PHANTOM_DEXTERITY);
+    if(type == DOG) return BALANCE_VALUE("dog-dexterity", DOG_DEXTERITY);
 #if defined(ARDUROGUE2_SIM)
     if(type >= ORC && type <= LORD) value = static_cast<uint8_t>((value * BALANCE_VALUE("late-dexterity-percent", 100) + 99) / 100);
 #endif
@@ -101,6 +104,7 @@ uint8_t monster_speed(uint8_t type)
 {
     uint8_t value = type < MONSTER_TYPES ? monster_table[type].speed : 0;
     if(type == PHANTOM) return BALANCE_VALUE("phantom-speed", value);
+    if(type == DOG) return BALANCE_VALUE("dog-speed", DOG_SPEED);
     return value;
 }
 
@@ -108,6 +112,7 @@ uint8_t monster_armor(uint8_t type)
 {
     uint8_t value = type < MONSTER_TYPES ? monster_table[type].armor : 0;
     if(type == PHANTOM) return BALANCE_VALUE("phantom-armor", value);
+    if(type == DOG) return BALANCE_VALUE("dog-armor", DOG_ARMOR);
     return value;
 }
 
@@ -115,6 +120,7 @@ uint8_t monster_health(uint8_t type)
 {
     uint8_t value = type < MONSTER_TYPES ? monster_table[type].health : 0;
     if(type == PHANTOM) return BALANCE_VALUE("phantom-health", PHANTOM_HEALTH);
+    if(type == DOG) return BALANCE_VALUE("dog-health", DOG_HEALTH);
 #if defined(ARDUROGUE2_SIM)
     if(type >= ORC && type <= LORD) value = static_cast<uint8_t>((value * BALANCE_VALUE("late-health-percent", LATE_HEALTH_PERCENT) + 99) / 100);
 #endif
@@ -124,6 +130,14 @@ uint8_t monster_health(uint8_t type)
 uint8_t monster_xp(uint8_t type)
 {
     return type < MONSTER_TYPES ? monster_table[type].xp : 0;
+}
+
+// Passive monsters wait until something attacks them: wandering bats and dogs,
+// and mimics that remain disguised. Companions neither approach nor strike them.
+bool monster_passive(const Monster& monster)
+{
+    return !(monster.state & MON_AGGRO) &&
+        ((monster_flags(monster.type) & MON_WANDERS) != 0 || monster.type == MIMIC);
 }
 
 uint8_t monster_effect(const Monster& monster, MonsterEffect effect)
@@ -671,10 +685,10 @@ __attribute__((noinline)) static uint8_t advance_monster_action(uint8_t index)
         } else if(range == 1 && pursuing && !confused && !afraid) {
             return 4;
         } else if(afraid || confused || (pursuing && range <= 8) ||
-                  (monster.type == BAT && !(monster.state & MON_AGGRO)) ||
+                  ((flags & MON_WANDERS) && !(monster.state & MON_AGGRO)) ||
                   roll(4) == 0) {
-            // Passive bats try one random direction each turn, as in ArduRogue.
-            // Movement rejects occupied tiles, including the player's tile.
+            // Passive wanderers (bats and dogs) try one random direction each turn,
+            // as in ArduRogue. Movement rejects occupied tiles, including the player's.
             return move_monster(monster, flags, afraid, confused, pursuing, range);
         }
     }
@@ -989,7 +1003,8 @@ void attack_monster(uint8_t index)
 }
 
 // Resolve movement and combat before entering the deeper enemy-turn stack.
-__attribute__((noinline)) static bool apply_move(int8_t dx, int8_t dy)
+// A hostile dog is never struck; its slot is reported for the feeding prompt.
+__attribute__((noinline)) static bool apply_move(int8_t dx, int8_t dy, uint8_t& bumped_dog)
 {
     if(game.paralyzed) {
         status(F("You cannot move!"));
@@ -1022,6 +1037,12 @@ __attribute__((noinline)) static bool apply_move(int8_t dx, int8_t dy)
             activate_monster_trap(monster);
             return !session.ended;
         }
+        // A passive dog is offered food instead of being struck. The yes/no answer
+        // resolves after this move frame unwinds. A provoked dog fights normally.
+        if(game.monsters[monster].type == DOG && monster_passive(game.monsters[monster])) {
+            bumped_dog = monster;
+            return false;
+        }
         attack_monster(monster);
         return !session.ended;
     }
@@ -1029,12 +1050,13 @@ __attribute__((noinline)) static bool apply_move(int8_t dx, int8_t dy)
     return true;
 }
 
-void begin_player_move(int8_t dx, int8_t dy)
+uint8_t begin_player_move(int8_t dx, int8_t dy)
 {
-    if(studying()) return;
-    if(session.pending_move || session.ended) return;
+    if(studying()) return NONE;
+    if(session.pending_move || session.ended) return NONE;
     Position origin = game.player;
-    if(!apply_move(dx, dy)) return;
+    uint8_t bumped_dog = NONE;
+    if(!apply_move(dx, dy, bumped_dog)) return bumped_dog;
     if(game.player != origin) session.pet_trail = origin;
     bool forced = session.forced_entry;
     resolve_forced_entry();
@@ -1042,12 +1064,13 @@ void begin_player_move(int8_t dx, int8_t dy)
     if(!forced && game.player != origin && item_at(game.player) != NONE &&
        feature_at(game.player) != NONE) {
         session.pending_pickups = session.pending_move = true;
-        return;
+        return NONE;
     }
     if(!forced && game.player != origin) activate_entry_feature(feature_at(game.player));
-    if(session.ended) return;
+    if(session.ended) return NONE;
     if(session.pending_feature != NONE) session.pending_move = true;
     else end_turn();
+    return NONE;
 }
 
 void move_player(int8_t dx, int8_t dy)

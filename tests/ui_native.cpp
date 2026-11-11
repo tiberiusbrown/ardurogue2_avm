@@ -105,9 +105,43 @@ static rogue::InputAction dispatch_input(uint8_t buttons)
     return input;
 }
 
+// Bumping a dog asks a yes/no question after the move frame: B declines with no
+// effect, while A feeds it and spends the turn.
+static void check_dog_feeding_prompt()
+{
+    using namespace rogue;
+    for(bool accept : {false, true}) {
+        start_new(71); std::memset(game.monsters,0,sizeof game.monsters); std::memset(game.inventory,0,sizeof game.inventory);
+        std::memset(game.walls,0,sizeof game.walls);
+        game.player={20,15}; game.hp=game.max_hp=100; game.hunger=255; game.speed=1;
+        game.inventory[0]={FOOD,1};
+        game.monsters[0]={{21,15},DOG,6,0,{0,0},0};
+        ui={}; ui.mode=PLAY;
+        const uint8_t answer[]={0,accept ? AVM_BUTTON_A : AVM_BUTTON_B};
+        std::memcpy(avm_test_buttons,answer,sizeof answer);
+        avm_test_button_count=sizeof answer; avm_test_button_index=0;
+        uint8_t turns=game.turns;
+        require(dispatch_input(AVM_BUTTON_R)==INPUT_FEED_DOG && ui.use_target==0 &&
+                game.player==Position{20,15} && game.turns==turns && game.monsters[0].hp==6,
+                "dog bump resolved before the move frame unwound");
+        prompt_dog_feeding();
+        require(ui.use_target==NONE, "dog prompt kept its target after answering");
+        if(accept) {
+            require(!game.inventory[0].type && game.monsters[0].type==NO_MONSTER &&
+                    game.monsters[12].type==DOG && game.turns==uint8_t(turns+1),
+                    "accepting the dog prompt did not feed the dog");
+        } else {
+            require(item_value(game.inventory[0])==1 && game.monsters[0].type==DOG &&
+                    game.turns==turns && game.monsters[12].type==NO_MONSTER,
+                    "declining the dog prompt changed the game");
+        }
+    }
+}
+
 int main()
 {
     using namespace rogue;
+    check_dog_feeding_prompt();
     // The book modal is inspection-only until its selection frame has unwound.
     for(bool cancel : {false,true}) {
         start_new(71); std::memset(game.monsters,0,sizeof game.monsters); std::memset(game.inventory,0,sizeof game.inventory);

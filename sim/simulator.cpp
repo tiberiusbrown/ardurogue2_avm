@@ -153,7 +153,8 @@ bool dispatch(const Action& a) {
     case ActionKind::Move: {
         if(!cardinal(a)) return false;
         Game before = game;
-        begin_player_move(a.dx,a.dy);
+        uint8_t dog = begin_player_move(a.dx,a.dy);
+        if(dog != NONE) complete_dog_feeding(dog, choose_dog_feeding(dog));
         if(session.pending_move && !session.pending_pickups) {
             uint8_t id = observed_feature_at(game, game.player);
             complete_player_move(choose_feature_choice(feature_type(id)));
@@ -200,7 +201,8 @@ bool dispatch_explorer(const Action& a,ExplorerAgent& agent) {
     if(session.ended || !cardinal(a)) return false;
     reset_status_position();
     Game before=game;
-    begin_player_move(a.dx,a.dy);
+    uint8_t dog = begin_player_move(a.dx,a.dy);
+    if(dog != NONE) complete_dog_feeding(dog, agent.dog_feeding_accepted);
     if(session.pending_move && !session.pending_pickups) complete_player_move(feature_choice(agent,0,0));
     return std::memcmp(&before,&game,sizeof game)!=0;
 }

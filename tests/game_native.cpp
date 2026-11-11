@@ -178,10 +178,11 @@ void check_floor_generation_snapshots()
     // Hash fields individually: the saved layout and native tail padding may
     // change without changing generated terrain, occupants, or RNG behavior.
     const uint16_t seeds[] = {0, 0x1234, 0x4312, 0xffff};
+    // Scheduled dogs replace one encounter on eligible floors 0-3. With dogs
+    // disabled, these samples match the pre-dog generator exactly.
     const uint32_t expected[4][2] = {
-        // Descent includes themed books and mana loot; ascent stays identical.
-        {0x901b445cu, 0x5590906cu}, {0x795ba468u, 0xb9cd7c6bu},
-        {0x04f7eb94u, 0x9d37fbd0u}, {0x2a5ce7dcu, 0xb7b31278u}
+        {0x901b445cu, 0xfc622303u}, {0x795ba468u, 0xb10aa5eeu},
+        {0x04f7eb94u, 0x53b356efu}, {0x360b2b44u, 0xb7b31278u}
     };
     bool matched = true;
     for(unsigned sample = 0; sample < 4; ++sample)
@@ -1540,7 +1541,7 @@ void check_enemy_roster()
     struct Expected { uint16_t flags; uint8_t str, dex, speed, def, hp, xp; };
     const Expected expected[] = {
         {0, 0, 0, 0, 0, 0, 0},
-        {0, 1, 6, 8, 0, 1, 1},
+        {MON_WANDERS, 1, 6, 8, 0, 1, 1},
         {MON_MEAN, 2, 3, 3, 0, 3, 2},
         {MON_MEAN | MON_POISON, 3, 3, 3, 0, 4, 3},
         {MON_MEAN | MON_OPENER, 3, 2, 2, 0, 6, 5},
@@ -1569,11 +1570,15 @@ void check_enemy_roster()
                 info.armor == e.def && info.health == e.hp &&
                 info.xp == e.xp, "enemy balance profile changed");
     }
+    MonsterInfo dog = monster_info(DOG);
+    require(dog.flags == MON_WANDERS && dog.strength == 2 && dog.dexterity == 4 &&
+            dog.speed == 4 && dog.armor == 0 && dog.health == 4 && dog.xp == 3,
+            "dog balance profile changed");
     const uint32_t floor_types[FLOORS] = {
-        (1u << BAT) | (1u << SNAKE),
-        (1u << SNAKE) | (1u << RATTLESNAKE),
-        (1u << ZOMBIE) | (1u << GOBLIN) | (1u << PHANTOM),
-        (1u << ZOMBIE) | (1u << GOBLIN) | (1u << PHANTOM) | (1u << ORC),
+        (1u << BAT) | (1u << SNAKE) | (1u << DOG),
+        (1u << SNAKE) | (1u << RATTLESNAKE) | (1u << DOG),
+        (1u << ZOMBIE) | (1u << GOBLIN) | (1u << PHANTOM) | (1u << DOG),
+        (1u << ZOMBIE) | (1u << GOBLIN) | (1u << PHANTOM) | (1u << ORC) | (1u << DOG),
         1u << PHANTOM,
         (1u << GOBLIN) | (1u << ORC) | (1u << HOBGOBLIN),
         (1u << ORC) | (1u << HOBGOBLIN) | (1u << TARANTULA) | (1u << MIMIC),
@@ -1599,7 +1604,7 @@ void check_enemy_roster()
             make_floor();
             for(uint8_t i=0;i<HOSTILE_MONSTERS;++i) {
                 const Monster& monster=game.monsters[i];
-                require(monster.type > NO_MONSTER && monster.type <= LORD &&
+                require(monster.type > NO_MONSTER && (monster.type <= LORD || monster.type == DOG) &&
                         (floor_types[floor] & (1u << monster.type)),
                         "enemy generated on the wrong floor");
                 seen |= 1u << monster.type;

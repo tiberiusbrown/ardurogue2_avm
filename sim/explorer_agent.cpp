@@ -893,7 +893,7 @@ void ExplorerAgent::paths(const ExplorerObservation& o,bool hazards) {
                 penalty+=20*std::min(10,int(t.hazard_entries))+2*int(t.hazard_loss);
             if(!prefs.hazard_routing && prefs.contact_aware && trap && t.visits)
                 penalty+=1000*std::min(10,int(t.visits));
-            for(auto& m:f.enemies) if(m.type>=ORC && o.turns<=m.seen+prefs.monster_memory_turns && distance(position(n),m.pos)<=1) penalty+=prefs.remembered_threat_cost;
+            for(auto& m:f.enemies) if(monster_rank(m.type)>=ORC && o.turns<=m.seen+prefs.monster_memory_turns && distance(position(n),m.pos)<=1) penalty+=prefs.remembered_threat_cost;
             if(prefs.tactical_risk && risk.danger>=Danger::Serious) for(int m=0;m<o.monster_count;++m) if(!o.monsters[m].friendly)
                 if(distance(position(n),o.monsters[m].pos)<=2) penalty+=80;
             int next=cost+1+penalty;
@@ -982,7 +982,35 @@ ExplorerAction ExplorerAgent::pickup(const ExplorerObservation& o) {
     if(g.item.type!=YENDOR_AMULET && !fits(o,g.item)) a.slot=uint8_t(replacement(prefs,o,g.item));
     return a;
 }
+// Public information only. Aggression is not observable, so a passive dog is only
+// offered food when the player has a spare ration and no other threat is near.
+bool ExplorerAgent::choose_dog_feeding(const ExplorerObservation& o) const {
+    if(quantity(o,FOOD)<2 || o.companion_count>=4) return false;
+    for(int m=0;m<o.monster_count;++m)
+        if(!o.monsters[m].friendly && o.monsters[m].type!=DOG && distance(o.monsters[m].pos,o.player)<=2) return false;
+    return true;
+}
+
+// A passive dog asks whether to feed it, and a declined step waits for it to wander
+// away. Once the player is attacked, an adjacent dog is taken to be provoked and is
+// struck normally, so the guard does not stand in the way.
 ExplorerAction ExplorerAgent::choose_action(const ExplorerObservation& incoming) {
+    dog_feeding_accepted=choose_dog_feeding(incoming);
+    ExplorerAction action=plan_action(incoming);
+    if(action.kind==ExplorerActionKind::Move) {
+        SeenPosition target{uint8_t(incoming.player.x+action.dx),uint8_t(incoming.player.y+action.dy)};
+        for(int m=0;m<incoming.monster_count;++m)
+            if(!incoming.monsters[m].friendly && incoming.monsters[m].type==DOG && incoming.monsters[m].pos==target &&
+               !dog_feeding_accepted && !incoming.attacked) {
+                ExplorerAction wait;
+                wait.goal="wait for the dog to wander";
+                return wait;
+            }
+    }
+    return action;
+}
+
+ExplorerAction ExplorerAgent::plan_action(const ExplorerObservation& incoming) {
     const auto& prefs=parameters;
     auto o=incoming;
     // Reproduce the frozen policy's older feedback semantics for comparisons.
@@ -1013,11 +1041,15 @@ ExplorerAction ExplorerAgent::choose_action(const ExplorerObservation& incoming)
         if(o.pending_pickups) return pickup(o);
         if(o.paralyzed) { ExplorerAction a; a.goal="recover from paralysis"; return a; }
         int adjacent=-1, threats=0,nearest=100; bool dragon_threat=false,mass_target=false;
+        bool dog_feedable=choose_dog_feeding(o);
         for(int m=0;m<o.monster_count;++m) if(!o.monsters[m].friendly) {
             int d=distance(o.player,o.monsters[m].pos); nearest=std::min(nearest,d);
-            if(d==1 && (adjacent<0 || o.monsters[m].type>o.monsters[adjacent].type)) adjacent=m;
+            // A dog that has just attacked is provoked and fought; a quiet one is only a
+            // target when a ration will be offered for it.
+            bool dog_target=o.monsters[m].type!=DOG || dog_feedable || o.attacked;
+            if(d==1 && dog_target && (adjacent<0 || monster_rank(o.monsters[m].type)>monster_rank(o.monsters[adjacent].type))) adjacent=m;
             if(d<=2) ++threats;
-            if(o.monsters[m].type>=INCUBUS && d<=prefs.mass_scroll_distance) mass_target=true;
+            if(monster_rank(o.monsters[m].type)>=INCUBUS && d<=prefs.mass_scroll_distance) mass_target=true;
             if(o.monsters[m].type==DRAGON && d<=6) dragon_threat=true;
         }
         // Incoming status text establishes danger without establishing a bearing.
@@ -1076,8 +1108,8 @@ ExplorerAction ExplorerAgent::choose_action(const ExplorerObservation& incoming)
         if(o.companion_count==4 && o.turns>=last_summon+128 && !o.incoming_attack && o.hp>risk.two+8 && find(o,SCROLL_TAMING)>=0) {
             bool better=false;
             for(int m=0;m<o.monster_count;++m) if(!o.monsters[m].friendly && tame_resistance(o.monsters[m].type)==0 &&
-                o.monsters[m].type>=GOBLIN && distance(o.player,o.monsters[m].pos)<=3 && observed_effect_clear(f,o.player,o.monsters[m].pos)) better=true;
-            if(better) for(int p=0;p<o.companion_count;++p) if(o.companions[p].type<=RATTLESNAKE) {
+                monster_rank(o.monsters[m].type)>=GOBLIN && distance(o.player,o.monsters[m].pos)<=3 && observed_effect_clear(f,o.player,o.monsters[m].pos)) better=true;
+            if(better) for(int p=0;p<o.companion_count;++p) if(monster_rank(o.companions[p].type)<=RATTLESNAKE) {
                 last_summon=o.turns; ExplorerAction a; a.kind=ExplorerActionKind::Dismiss; a.target=o.companions[p].handle;
                 a.goal="make room for substantially stronger companion"; return a;
             }
@@ -1086,7 +1118,7 @@ ExplorerAction ExplorerAgent::choose_action(const ExplorerObservation& incoming)
             for(int m=0;m<o.monster_count;++m) {
                 const auto& target=o.monsters[m];
                 if(target.friendly || tame_resistance(target.type)>=100 || o.summoning_reported ||
-                   (o.companion_count && target.type<=RATTLESNAKE)) continue;
+                   (o.companion_count && monster_rank(target.type)<=RATTLESNAKE)) continue;
                 int dx=int(target.pos.x)-o.player.x,dy=int(target.pos.y)-o.player.y;
                 if(dx*dx+dy*dy>16 || !observed_effect_clear(f,o.player,target.pos)) continue;
                 int scroll=find(o,SCROLL_TAMING);
@@ -1344,7 +1376,7 @@ ExplorerAction ExplorerAgent::choose_action(const ExplorerObservation& incoming)
             }
             if(target<0 || o.monsters[target].friendly) continue;
             auto& monster=o.monsters[target]; int range=distance(monster.pos,o.player);
-            bool danger=monster.type>=ORC || emergency;
+            bool danger=monster_rank(monster.type)>=ORC || emergency;
             if(o.turns>=last_experiment+prefs.wand_experiment_interval) {
                 for(int s=0;s<o.inventory_capacity;++s) if(o.inventory[s].category==ItemCategory::Wand && !o.inventory[s].individual) {
                     auto i=o.inventory[s];
@@ -1368,8 +1400,8 @@ ExplorerAction ExplorerAgent::choose_action(const ExplorerObservation& incoming)
                         if(!observed_projectile_safe(o,f,i,d)) continue;
                 if((t==WAND_FIRE || t==POTION_FIRE) && (monster.type==DRAGON || !fire_safe(o,i,monster.pos))) continue;
                 if((t==WAND_TELEPORT || t==WAND_FORCE || t==WAND_POLYMORPH) && !emergency) continue;
-                if(t==WAND_POLYMORPH && (monster.type==LORD || monster.type<INCUBUS)) continue;
-                if(is_potion(t) && t!=POTION_HARMING && t!=POTION_FIRE && !emergency && monster.type<INCUBUS) continue;
+                if(t==WAND_POLYMORPH && (monster.type==LORD || monster_rank(monster.type)<INCUBUS)) continue;
+                if(is_potion(t) && t!=POTION_HARMING && t!=POTION_FIRE && !emergency && monster_rank(monster.type)<INCUBUS) continue;
                 if(prefs.context_healing && is_potion(t) && t!=POTION_HARMING && t!=POTION_FIRE && o.turns<last_control+prefs.control_retry_turns && monster.pos==controlled_position) continue;
                 ExplorerAction a; a.kind=is_wand(t) ? ExplorerActionKind::Wand : ExplorerActionKind::Throw;
                 a.slot=uint8_t(s); a.dx=dxs[d]; a.dy=dys[d]; a.goal="target visible monster"; a.destination=monster.pos;
@@ -1520,8 +1552,8 @@ ExplorerAction ExplorerAgent::choose_action(const ExplorerObservation& incoming)
         if(!o.yendor && risk.danger<=Danger::Caution && o.floor<prefs.early_xp_floors && o.level<prefs.early_xp_level && o.hp*100>=o.max_hp*prefs.early_xp_health_percent) {
             for(int m=0;m<o.monster_count;++m) if(!o.monsters[m].friendly) {
                 auto& s=o.monsters[m];
-                bool favorable=!prefs.tactical_risk || s.type<=RATTLESNAKE || score_slot(prefs,o,best_weapon(prefs,o,false))>=32;
-                if(favorable && s.type>=SNAKE && s.type<=GOBLIN && steps[cell(s.pos)]>0 && steps[cell(s.pos)]<=prefs.early_xp_distance)
+                bool favorable=!prefs.tactical_risk || monster_rank(s.type)<=RATTLESNAKE || score_slot(prefs,o,best_weapon(prefs,o,false))>=32;
+                if(favorable && monster_rank(s.type)>=SNAKE && monster_rank(s.type)<=GOBLIN && steps[cell(s.pos)]>0 && steps[cell(s.pos)]<=prefs.early_xp_distance)
                     return navigate(s.pos,"approach visible early experience");
             }
         }

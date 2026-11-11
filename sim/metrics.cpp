@@ -66,7 +66,9 @@ const Field<PetMetrics> pet_fields[] = {
     {"active_turns", &PetMetrics::active_turns},
     {"entry_count", &PetMetrics::entry_count},
     {"exit_count", &PetMetrics::exit_count},
-    {"study_interruptions", &PetMetrics::study_interruptions}};
+    {"study_interruptions", &PetMetrics::study_interruptions},
+    {"food_attempts", &PetMetrics::food_attempts}, {"food_successes", &PetMetrics::food_successes},
+    {"acquired_food", &PetMetrics::acquired_food}};
 const Field<ItemMetrics> item_fields[] = {
     {"generated",&ItemMetrics::generated},{"reached",&ItemMetrics::reached},
     {"picked_up",&ItemMetrics::picked_up},{"used",&ItemMetrics::used},{"consumed",&ItemMetrics::consumed},
@@ -180,7 +182,7 @@ const char* item_name(uint8_t type) {
 }
 const char* monster_name(uint8_t type) {
     static const char* names[] = {"NO_MONSTER","BAT","SNAKE","RATTLESNAKE","ZOMBIE","GOBLIN",
-        "PHANTOM","ORC","TARANTULA","HOBGOBLIN","MIMIC","INCUBUS","TROLL","GRIFFIN","DRAGON","ANGEL","LORD","HOUND","SPIDER","WISP","GOLEM"};
+        "PHANTOM","ORC","TARANTULA","HOBGOBLIN","MIMIC","INCUBUS","TROLL","GRIFFIN","DRAGON","ANGEL","LORD","HOUND","SPIDER","WISP","GOLEM","DOG"};
     return type < rogue::MONSTER_TYPES ? names[type] : "INVALID";
 }
 size_t Collector::new_wand() {
@@ -657,13 +659,15 @@ void Collector::handle(EventKind k, uint8_t index, uint8_t type, uint16_t amount
         switch(k) {
         case EventKind::PetAcquired:
             if(detail==0) ++p.acquired_spell; else if(detail==1) ++p.acquired_scroll;
-            else if(detail==2) ++p.acquired_potion; else if(detail==3) ++p.acquired_wand; else ++p.acquired_altar;
+            else if(detail==2) ++p.acquired_potion; else if(detail==3) ++p.acquired_wand;
+            else if(detail==4) ++p.acquired_food; else ++p.acquired_altar;
             if(rogue::friendly_slot(index)) pet_born[index-rogue::HOSTILE_MONSTERS]=data.turns;
             return;
         case EventKind::TamingAttempt:
             ++p.tame_attempts; p.tame_successes+=amount;
             if(detail==0) { ++p.scroll_attempts; p.scroll_successes+=amount; }
             else if(detail==1) { ++p.potion_attempts; p.potion_successes+=amount; }
+            else if(detail==3) { ++p.food_attempts; p.food_successes+=amount; }
             else { ++p.wand_attempts; p.wand_successes+=amount; }
             return;
         case EventKind::PetMessage: if(rogue::session.study_slot!=rogue::NONE) study_pet_event=true; return;

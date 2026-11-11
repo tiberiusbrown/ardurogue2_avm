@@ -177,7 +177,12 @@ public:
     ExplorerStats stats;
     void reset();
     ExplorerAction choose_action(const ExplorerObservation&);
+    ExplorerAction plan_action(const ExplorerObservation&);
     SeenFeatureChoice choose_feature(const ExplorerObservation&) const;
+    bool choose_dog_feeding(const ExplorerObservation&) const;
+    // Decided from the same observation as the latest action, so the dispatched
+    // feeding prompt cannot disagree with the policy that chose the move.
+    bool dog_feeding_accepted = false;
     const ExplorerFloor& memory(unsigned f) const { return floors.at(f); }
     const InvisibleContact& contact_memory() const { return invisible_contact; }
 };

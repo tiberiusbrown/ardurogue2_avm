@@ -65,6 +65,7 @@ class OmniscientAgent final : public Agent {
     int navigation_best = 10000;
     std::array<bool, rogue::GROUND_ITEMS> abandoned_loot{};
     Action navigate(const Paths&, rogue::Position, const char*, bool optional = false);
+    Action plan_action(const DecisionContext&);
 public:
     // Maintained balance policy. The automatic build hash identifies its exact
     // implementation; establish a fresh reference after extending mechanics.
@@ -74,6 +75,8 @@ public:
     Action choose_pickup(const DecisionContext&) override;
 };
 rogue::FeatureChoice choose_feature_choice(uint8_t type);
+// Maintained dog feeding policy for the dog at this hostile slot.
+bool choose_dog_feeding(uint8_t index);
 inline std::array<rogue::MapFeature, rogue::MAP_FEATURES> observed_features(const rogue::Game& source) {
     std::array<rogue::MapFeature, rogue::MAP_FEATURES> result{};
     for(size_t i = 0; i < result.size(); ++i) result[i] = rogue::observed_feature(source.features[i]);

@@ -224,11 +224,22 @@ static Position select_tile(uint16_t seed, uint8_t preference, bool monster)
     return {NONE, NONE};
 }
 
+// Floor-local dog schedule. Its seed domain is independent of encounter draws.
+static uint8_t scheduled_dog_slot(uint8_t count)
+{
+    // Dogs only matter as companions, so the pets availability control removes them.
+    if(!BALANCE_VALUE("pets", 1) || game.floor < DOG_FIRST_FLOOR || game.floor > DOG_LAST_FLOOR) return NONE;
+    uint16_t dog_seed = floor_seed(DOG_SCHEDULE);
+    if(floor_roll(dog_seed, 100) >= BALANCE_VALUE("dog-percent", DOG_FLOOR_PERCENT)) return NONE;
+    return floor_roll(dog_seed, count);
+}
+
 __attribute__((noinline)) void populate_monsters(uint16_t seed)
 {
     uint16_t placement_seed = seed;
     uint8_t count = BALANCE_VALUE("monsters", HOSTILE_MONSTERS);
     if(game.floor == 4) count = BALANCE_VALUE("phantom-count", count);
+    uint8_t dog_slot = scheduled_dog_slot(count);
     for(uint8_t i = 0; i < count; ++i) {
         uint8_t type = 0;
         if(!game.has_amulet && game.floor == FLOORS - 1 && i == count - 1)
@@ -241,6 +252,8 @@ __attribute__((noinline)) void populate_monsters(uint16_t seed)
             if(!type) type = floor_monsters[game.floor][0];
         }
         uint8_t appearance = type == MIMIC ? floor_roll(seed, MIMIC_APPEARANCE_COUNT) : 0;
+        // Applied after every ordinary draw, so placement and other slots are unchanged.
+        if(i == dog_slot && type != LORD) type = DOG;
         uint16_t placement = static_cast<uint16_t>(placement_seed ^ ((i + 1u) * 0x85ebu));
         Position pos = type == LORD ? game.down : select_tile(placement,
             i % 4 < 2 ? OPEN : i % 4 == 2 ? JUNCTION : 0, true);

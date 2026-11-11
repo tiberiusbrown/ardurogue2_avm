@@ -11,6 +11,7 @@ using namespace rogue;
 extern void require(bool, const char*);
 extern void reset_feature_status();
 extern const std::string& feature_status_text();
+extern unsigned feature_monster_names();
 namespace {
 void arena() {
     game={}; session={NONE,DEATH,false};
@@ -211,7 +212,79 @@ void generation() {
     generate_spellbooks(); require(!std::memcmp(&before,&game,sizeof game),"phantom floor gets new books");
     game.floor=2; game.has_amulet=1; before=game; generate_spellbooks(); require(!std::memcmp(&before,&game,sizeof game),"ascent generates new books");
 }
+// Dogs are fed rather than struck, and they wander until an item provokes them.
+void dogs() {
+    arena(); creature(0,{21,15},DOG,6); game.monsters[0].stun=0;
+    require(monster_passive(game.monsters[0]) && !monster_detects_player(game.monsters[0],monster_flags(DOG)),
+            "fresh dog should wander without detecting the player");
+    game.inventory[0]={FOOD,2};
+    unsigned turns=game.turns;
+    uint8_t bumped=begin_player_move(1,0);
+    require(bumped==0 && game.player==Position{20,15} && game.turns==turns &&
+            game.monsters[0].hp==6 && game.monsters[0].type==DOG && item_value(game.inventory[0])==2,
+            "bumping a dog should only ask about feeding");
+    complete_dog_feeding(bumped,false);
+    require(game.turns==turns && item_value(game.inventory[0])==2 &&
+            game.monsters[0].type==DOG && game.monsters[0].pos==Position{21,15},
+            "declining the feeding prompt changed the game");
+    bumped=begin_player_move(1,0);
+    complete_dog_feeding(bumped,true);
+    require(item_value(game.inventory[0])==1 && game.monsters[0].type==NO_MONSTER &&
+            game.monsters[12].type==DOG && game.monsters[12].hp==6 && game.turns==turns+1 &&
+            feature_status_text().find("hungrily devours")!=std::string::npos && feature_monster_names()==1,
+            "feeding a dog should spend one ration and make a companion");
+    // A full roster still consumes the ration, but the dog stays hostile.
+    arena(); for(uint8_t p=12;p<16;++p) creature(p,{uint8_t(30+p),5},SNAKE);
+    creature(0,{21,15},DOG,6); game.monsters[0].stun=0; game.inventory[0]={FOOD,1};
+    turns=game.turns;
+    complete_dog_feeding(begin_player_move(1,0),true);
+    require(!game.inventory[0].type && game.monsters[0].type==DOG && game.monsters[0].pos==Position{21,15} &&
+            pet_count()==4 && game.turns==turns+1 &&
+            feature_status_text().find("hungrily devours")!=std::string::npos,
+            "full roster feeding should consume food without taming");
+    // Without food, the answer explains itself and costs no turn.
+    arena(); creature(0,{21,15},DOG,6); game.monsters[0].stun=0; turns=game.turns;
+    complete_dog_feeding(begin_player_move(1,0),true);
+    require(game.turns==turns && game.monsters[0].type==DOG && game.player==Position{20,15} &&
+            feature_status_text().find("You have no food to give.")!=std::string::npos,
+            "feeding without food should explain and spend no turn");
+    // Passive dogs wander without attacking; any player strike provokes them.
+    arena(); creature(0,{24,15},DOG,6); game.monsters[0].stun=0;
+    Position start=game.monsters[0].pos;
+    bool moved=false;
+    for(uint8_t t=0;t<40;++t) { end_turn(); moved |= game.monsters[0].pos!=start; }
+    require(moved && game.hp==200 && game.monsters[0].type==DOG && game.monsters[0].state==0,
+            "passive dog should wander without provoking");
+    arena(); creature(0,{21,15},DOG,6); game.monsters[0].stun=0;
+    apply_monster_potion(POTION_EXTRA_HEALING,0);
+    require((game.monsters[0].state & MON_AGGRO) && !monster_passive(game.monsters[0]),
+            "potion did not provoke the dog");
+    for(uint8_t t=0;t<20;++t) end_turn();
+    require(game.hp<200, "provoked dog never attacked the player");
+    // A provoked dog is a melee target: bumping it is an attack, never a feeding prompt,
+    // and food given to it changes nothing.
+    arena(); creature(0,{21,15},DOG,200); game.monsters[0].stun=0; game.monsters[0].state=MON_AGGRO;
+    game.inventory[0]={FOOD,2}; turns=game.turns;
+    require(begin_player_move(1,0)==NONE && game.turns==turns+1 && game.player==Position{20,15} &&
+            game.monsters[0].type==DOG && item_value(game.inventory[0])==2,
+            "bumping a provoked dog should be an attack");
+    complete_dog_feeding(0,true);
+    require(item_value(game.inventory[0])==2 && game.monsters[0].type==DOG && pet_count()==0,
+            "a provoked dog accepted food");
+    // Companions leave passive monsters alone; a strike provokes an active enemy.
+    arena(); creature(12,{21,15},HOUND,14); game.monsters[12].stun=0;
+    creature(0,{21,16},DOG,6); game.monsters[0].stun=0;
+    begin_pet_turn(12); uint8_t passive_action=pet_action(12); end_pet_turn();
+    require(passive_action!=16, "companion attacked a passive dog");
+    creature(0,{21,16},SNAKE,200); game.monsters[0].stun=0;
+    begin_pet_turn(12); uint8_t active_action=pet_action(12); end_pet_turn();
+    require(active_action==16, "companion ignored an adjacent enemy");
+    creature_attack(12,0);
+    require(game.monsters[0].state & MON_AGGRO, "companion strike did not provoke its target");
+    arena(); creature(0,{21,16},MIMIC,11); game.monsters[0].stun=0; game.monsters[0].state=0;
+    require(monster_passive(game.monsters[0]), "disguised mimic should wait until attacked");
+}
 }
 void check_companions() {
-    slots_and_summons(); taming(); movement_and_persistence(); combat_and_study(); generation();
+    slots_and_summons(); taming(); movement_and_persistence(); combat_and_study(); generation(); dogs();
 }

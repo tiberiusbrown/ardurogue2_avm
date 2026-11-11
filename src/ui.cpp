@@ -528,7 +528,8 @@ __attribute__((noinline)) InputAction resolve_move_input(InputAction input)
     Position old = game.player;
     int8_t dx = input == INPUT_MOVE_RIGHT ? 1 : input == INPUT_MOVE_LEFT ? -1 : 0;
     int8_t dy = input == INPUT_MOVE_DOWN ? 1 : input == INPUT_MOVE_UP ? -1 : 0;
-    begin_player_move(dx, dy);
+    uint8_t dog = begin_player_move(dx, dy);
+    if(dog != NONE) { ui.use_target = dog; return INPUT_FEED_DOG; }
     return !session.ended && game.player != old ? INPUT_MOVED : INPUT_NONE;
 }
 
@@ -589,6 +590,18 @@ static const char PROGMEM* feature_prompt(uint8_t type) {
     case FEATURE_RUNESTONE: return F("Touch the runestone?");
     default: return F("Dip an item into the pool?");
     }
+}
+// Feeding a dog is a yes/no choice resolved after the move frame unwinds. The
+// bumped dog's slot travels in ui.use_target from resolve_move_input.
+__attribute__((noinline)) void prompt_dog_feeding()
+{
+    uint8_t dog = ui.use_target;
+    ui.use_target = NONE;
+    if(dog >= HOSTILE_MONSTERS || session.ended) return;
+    render_play();
+    bool accepted = yesno(F("Give the dog some food?"));
+    status_clear();
+    complete_dog_feeding(dog, accepted);
 }
 static bool sacrifice_filter(uint8_t type) { return type != YENDOR_AMULET; }
 static bool pool_filter(uint8_t type) { return is_equipment(type) || is_wand(type) || is_ring(type) || is_amulet(type); }

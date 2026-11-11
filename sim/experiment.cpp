@@ -16,7 +16,7 @@ int integer(const std::string& s) {
     return n;
 }
 uint8_t content(const std::string& s, bool monster) {
-    int last=monster ? rogue::LORD : rogue::SPELLBOOK;
+    int last=monster ? rogue::MONSTER_TYPES-1 : rogue::SPELLBOOK;
     for(int i=1;i<=last;++i) {
         const char* name=monster ? monster_name(uint8_t(i)) : item_name(uint8_t(i));
         // CSV labels retain schema-2 spellings; accept renamed potion enums too.
@@ -53,6 +53,10 @@ Rule parse_rule(const std::string& text) {
         else if(n=="healing-random-quarters") max=2;
         else if(n=="phantom-strength" || n=="phantom-dexterity" || n=="phantom-speed" || n=="phantom-health") { min=1; max=255; }
         else if(n=="phantom-armor") max=20;
+        else if(n=="dog-percent") max=100;
+        else if(n=="dog-strength" || n=="dog-speed" || n=="dog-health") { min=1; max=255; }
+        else if(n=="dog-dexterity") max=255;
+        else if(n=="dog-armor") max=20;
         else if(n!="sight-percent" && n!="sight-early-percent" && n!="early-equipment-percent" && n!="late-strength-percent" && n!="late-dexterity-percent" && n!="late-health-percent" && n!="ascent-strength-percent")
             throw std::runtime_error("unknown balance parameter: "+n);
         if(value<min || value>max) throw std::runtime_error("balance value out of range: "+n);

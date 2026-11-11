@@ -91,7 +91,9 @@ controls and validation in [the magic guide](docs/SPELLS.md).
 Up to four persistent companions follow, swap places with you, fight nearby
 hostiles, and recall when stranded. Learn Summon Hound/Spider/Wisp/Golem from
 the reliably early Book of Companions, tame eligible creatures with scrolls,
-thrown Friendship potions or Domination wands, or receive an altar companion.
+thrown Friendship potions or Domination wands, feed a wandering dog a food
+ration, or receive an altar companion. Companions never strike passive monsters,
+and a companion's strike makes its target aggressive.
 Use **COMPANIONS** to inspect HP and conditions or confirm permanent dismissal.
 Pets can die, intercept your spells, and retain their ordinary glyphs when tamed.
 See [the companion guide](docs/PETS.md) and [measured results](docs/PETS-RESULTS.md).
@@ -112,17 +114,20 @@ Their unknown descriptions are independently permuted each run. Equipping
 weapons, armor, rings, or amulets identifies them; until then, item text hides
 equipment bonuses and the true types of jewelry.
 
-All fifteen regular enemy species and the Lord of Darkness use ArduRogue's strength,
-dexterity, speed, physical protection, health, XP, flags, and floor encounter weights.
-Bats wander until attacked, mimics appear as items and stay put until attacked,
-phantoms are invisible, and capable enemies open doors. Trolls and the Lord
-regenerate. Rattlesnakes and the Lord can poison; tarantulas, fallen angels,
-and the Lord can paralyze; incubi, fallen angels, and the Lord can confuse.
-Dragon breath travels in a straight line up to five tiles and bursts over a
-three-by-three area. Walls, closed doors, and other monsters block the line.
-The player has a base speed of 4. Enemy speed values are turn costs, as in
-ArduRogue: lower values act more often. Slowing doubles an enemy's turn cost;
-a slowed player gives enemies more turns.
+All sixteen regular enemy species and the Lord of Darkness use ArduRogue's
+strength, dexterity, speed, physical protection, health, XP, flags, and floor
+encounter weights. Bats and dogs wander until attacked. A passive dog cannot be
+meleed; bumping into one offers it food instead, and feeding it makes it a
+companion. A provoked dog fights normally and can no longer be fed.
+See the [companion guide](docs/PETS.md#feeding-dogs). Mimics appear as items and
+stay put until attacked, phantoms are invisible, and capable enemies open doors.
+Trolls and the Lord regenerate. Rattlesnakes and the Lord can poison;
+tarantulas, fallen angels, and the Lord can paralyze; incubi, fallen angels, and
+the Lord can confuse. Dragon breath travels in a straight line up to five tiles
+and bursts over a three-by-three area. Walls, closed doors, and other monsters
+block the line. The player has a base speed of 4. Enemy speed values are turn
+costs, as in ArduRogue: lower values act more often. Slowing doubles an enemy's
+turn cost; a slowed player gives enemies more turns.
 
 The nine wands are force, teleportation, digging, fire, striking, ice, polymorph, lightning, and domination. Each type has a permuted unknown appearance (long, short, slender,
 thick, twisted, curved, glossy, or forked). Using or identifying a wand reveals that

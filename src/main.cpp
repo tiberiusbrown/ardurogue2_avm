@@ -51,6 +51,7 @@ extern "C" int main()
                 use_inventory(ui.selection, ui.use_target);
                 if(studying()) status_clear();
             }
+            if(input == INPUT_FEED_DOG) prompt_dog_feeding();
             Position pickup_position{NONE, NONE};
             if(session.pending_pickups) {
                 pickup_position = game.player;

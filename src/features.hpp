@@ -31,7 +31,9 @@ struct FeatureChoice { bool accept = false; uint8_t slot = NONE; };
 bool feature_accepts_item(uint8_t type, uint8_t slot);
 bool resolve_feature(uint8_t index, FeatureChoice choice);
 // Frontends collect choices only after the combat movement frame has unwound.
-void begin_player_move(int8_t dx, int8_t dy);
+// Returns the hostile dog slot bumped instead of struck (NONE otherwise), so the
+// caller can ask the feeding question with no extra saved or session state.
+uint8_t begin_player_move(int8_t dx, int8_t dy);
 void complete_ground_pickups();
 void finish_pickup_turn();
 void complete_player_move(FeatureChoice choice = {});

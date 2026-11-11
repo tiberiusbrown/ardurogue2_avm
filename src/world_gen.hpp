@@ -12,8 +12,14 @@ enum Archetype : uint8_t { CHAMBERS, WARREN, FORTRESS, RUINS, ARCHETYPES };
 enum Purpose : uint16_t {
     LAYOUT = 0x4a31, LOOPS = 0xb275, DOOR_SELECTION = 0x7d19,
     STAIRS = 0xe893, ENCOUNTERS = 0x19c7, SUPPLIES = 0x635b, AMMO_QUANTITY = 0x4d71,
-    EQUIPMENT = 0xd421, ARTIFACTS = 0xac57, MAP_FEATURE_DOMAIN = 0x37e9
+    EQUIPMENT = 0xd421, ARTIFACTS = 0xac57, MAP_FEATURE_DOMAIN = 0x37e9,
+    DOG_SCHEDULE = 0x9c3d
 };
+
+// An eligible floor schedules at most one dog, replacing one ordinary encounter
+// slot. The schedule has its own seed domain and never changes encounter draws.
+constexpr uint8_t DOG_FIRST_FLOOR = 0, DOG_LAST_FLOOR = 3;
+constexpr uint8_t DOG_FLOOR_PERCENT = 15;
 
 constexpr uint8_t ARTIFACT_SELECTION_DENOMINATOR = 128;
 constexpr uint8_t ARTIFACT_FIRST_FLOOR = 4, ARTIFACT_LAST_FLOOR = 14;

@@ -75,7 +75,7 @@ struct MagicMetrics {
     uint32_t entry_known=0, exit_known=0;
 };
 struct PetMetrics {
-    uint64_t base_xp=0, scroll_attempts=0, scroll_successes=0, potion_attempts=0, potion_successes=0, wand_attempts=0, wand_successes=0, interceptions=0, chain_hits=0, friendly_effects=0, acquired_spell=0, acquired_scroll=0, acquired_potion=0, acquired_wand=0, acquired_altar=0, tame_attempts=0, tame_successes=0, attacks=0, hits=0, damage=0, kills=0, xp=0, control_events=0, control_turns=0, damage_absorbed=0, friendly_damage=0, deaths=0, hostile_deaths=0, player_deaths=0, trap_deaths=0, other_deaths=0, dismissals=0, lifetime_turns=0, recalls=0, recall_distance=0, visible_recalls=0, regenerated=0, active_turns=0, entry_count=0, exit_count=0, study_interruptions=0;
+    uint64_t base_xp=0, scroll_attempts=0, scroll_successes=0, potion_attempts=0, potion_successes=0, wand_attempts=0, wand_successes=0, interceptions=0, chain_hits=0, friendly_effects=0, acquired_spell=0, acquired_scroll=0, acquired_potion=0, acquired_wand=0, acquired_altar=0, tame_attempts=0, tame_successes=0, attacks=0, hits=0, damage=0, kills=0, xp=0, control_events=0, control_turns=0, damage_absorbed=0, friendly_damage=0, deaths=0, hostile_deaths=0, player_deaths=0, trap_deaths=0, other_deaths=0, dismissals=0, lifetime_turns=0, recalls=0, recall_distance=0, visible_recalls=0, regenerated=0, active_turns=0, entry_count=0, exit_count=0, study_interruptions=0, food_attempts=0, food_successes=0, acquired_food=0;
 };
 struct FloorMetrics {
     std::array<PetMetrics,rogue::MONSTER_TYPES> pets{};

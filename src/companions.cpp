@@ -119,8 +119,9 @@ bool taming_target(uint8_t index) {
 uint8_t taming_chance(const Monster& target, TamingMethod method) {
     uint8_t resistance = tame_resistance(target.type);
     if(!target.type || resistance == 100 || (target.state & MON_SUMMONED)) return 0;
-    uint8_t chance = method == TamingMethod::Scroll ? 100 : method == TamingMethod::Wand ? 75 : 50;
-    if(method != TamingMethod::Scroll) {
+    uint8_t chance = method == TamingMethod::Scroll || method == TamingMethod::Food ? 100 :
+        method == TamingMethod::Wand ? 75 : 50;
+    if(method == TamingMethod::Potion || method == TamingMethod::Wand) {
         uint8_t maximum = monster_health(target.type);
         if(uint16_t(target.hp) * 2 <= maximum) chance += 15;
         if(uint16_t(target.hp) * 4 <= maximum || monster_effect(target, MON_WEAKENED)) chance += 10;
@@ -159,6 +160,25 @@ __attribute__((noinline)) bool dismiss_pet(uint8_t index) {
     session.pet_leash[index - HOSTILE_MONSTERS] = 0;
     end_turn();
     return true;
+}
+// Only a passive dog can be fed; a provoked dog is fought and cannot be pacified.
+// The ration is spent before the roster check, so a full roster loses food but
+// gains no companion and the dog stays hostile. Any spent ration costs one turn.
+__attribute__((noinline)) void complete_dog_feeding(uint8_t index, bool accepted) {
+    if(!accepted || session.ended || index >= HOSTILE_MONSTERS ||
+       game.monsters[index].type != DOG || (game.monsters[index].state & MON_AGGRO)) return;
+    uint8_t food = NONE;
+    for(uint8_t slot = 0; slot < INVENTORY && food == NONE; ++slot)
+        if(game.inventory[slot].type == FOOD) food = slot;
+    if(food == NONE) { status(F("You have no food to give.")); return; }
+    monster_status(game.monsters[index], F("hungrily devours"));
+    status(Item{FOOD, 1}, '.');
+    SIM_EVENT(sim::EventKind::Consumed, NONE, FOOD);
+    Item& ration = game.inventory[food];
+    set_item_value(ration, static_cast<uint8_t>(item_value(ration) - 1));
+    if(!item_value(ration)) ration.type = NO_ITEM;
+    if(free_pet_slot() != NONE) convert_tame_target(index, TamingMethod::Food);
+    end_turn();
 }
 void place_floor_pets() {
     for(uint8_t i = HOSTILE_MONSTERS; i < MONSTERS; ++i) if(game.monsters[i].type) {
@@ -207,7 +227,7 @@ __attribute__((noinline)) static uint8_t pet_target(uint8_t index) {
             uint16_t cell;
             __builtin_memcpy(&cell,&foe.pos,sizeof cell);
             uint16_t delta=cell-key;
-            if((delta!=1 && delta!=0xffff && delta!=0x100 && delta!=0xff00) || !foe.type || !pet_sees(pet,foe)) continue;
+            if((delta!=1 && delta!=0xffff && delta!=0x100 && delta!=0xff00) || !foe.type || monster_passive(foe) || !pet_sees(pet,foe)) continue;
             uint8_t score=(foe.state & MON_AGGRO) ? 0 : 2;
             if(score<priority) { best=i; priority=score; }
         }
@@ -216,7 +236,7 @@ __attribute__((noinline)) static uint8_t pet_target(uint8_t index) {
         // Pick a nearby threat first, then do one visibility query; no map path.
         for(uint8_t i=0;i<HOSTILE_MONSTERS;++i) {
             const Monster& foe=game.monsters[i];
-            if(!foe.type || static_cast<uint8_t>(foe.pos.x-pet.pos.x+3)>6 ||
+            if(!foe.type || monster_passive(foe) || static_cast<uint8_t>(foe.pos.x-pet.pos.x+3)>6 ||
                static_cast<uint8_t>(foe.pos.y-pet.pos.y+3)>6) continue;
             uint8_t d=gap(foe.pos,pet.pos);
             if(d>3 || gap(foe.pos,game.player)>3) continue;
@@ -227,7 +247,7 @@ __attribute__((noinline)) static uint8_t pet_target(uint8_t index) {
     }
     for(uint8_t i = 0; i < HOSTILE_MONSTERS; ++i) {
         const Monster& foe = game.monsters[i];
-        if(!foe.type) continue;
+        if(!foe.type || monster_passive(foe)) continue;
         if(pet.type == WISP) {
             if(static_cast<uint8_t>(foe.pos.x-pet.pos.x+3)>6 || static_cast<uint8_t>(foe.pos.y-pet.pos.y+3)>6) continue;
         } else if(!((foe.pos.x == pet.pos.x && static_cast<uint8_t>(foe.pos.y-pet.pos.y+1)<=2) ||
@@ -377,6 +397,8 @@ __attribute__((noinline)) void creature_attack(uint8_t attacker, uint8_t target,
     Monster& victim = game.monsters[target];
     bool pet = friendly_slot(attacker);
     if(!pet) pet_turn_flags |= static_cast<uint8_t>(1u<<(target-HOSTILE_MONSTERS));
+    // A companion's strike provokes its hostile target, even when it misses.
+    if(pet) victim.state |= MON_AGGRO;
     #if defined(ARDUROGUE2_SIM)
     sim::DamageScope source_scope(pet ? sim::Cause::Pet : sim::Cause::Monster, source.type);
 #endif
@@ -428,7 +450,7 @@ void recover_pets() {
         bool fighting = false;
         for(uint8_t h = 0; h < HOSTILE_MONSTERS; ++h) {
             const Monster& foe=game.monsters[h];
-            if(foe.type && static_cast<uint8_t>(foe.pos.x-pet.pos.x+3)<=6 &&
+            if(foe.type && !monster_passive(foe) && static_cast<uint8_t>(foe.pos.x-pet.pos.x+3)<=6 &&
                static_cast<uint8_t>(foe.pos.y-pet.pos.y+3)<=6 && gap(pet.pos,foe.pos)<=3 && pet_sees(pet,foe)) {
                 fighting=true; break;
             }

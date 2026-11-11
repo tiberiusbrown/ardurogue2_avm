@@ -15,6 +15,10 @@ namespace {
 constexpr int8_t dxs[] = {0, 1, 0, -1}, dys[] = {-1, 0, 1, 0};
 int cell(Position p) { return p.y * MAP_W + p.x; }
 int distance(Position a, Position b) { return std::abs(int(a.x)-b.x)+std::abs(int(a.y)-b.y); }
+// Passive dogs are never worth provoking with spells, wands or potions.
+bool provokes_passive_dog(uint8_t index) {
+    return index < MONSTERS && game.monsters[index].type == DOG && monster_passive(game.monsters[index]);
+}
 bool equipped(int s) { return s == game.weapon_slot || s == game.armor_slot ||
     s == game.offhand_slot || s == game.amulet_slot || s == game.ring_slots[0] || s == game.ring_slots[1]; }
 Action use(int s, const char* goal, int target = NONE) {
@@ -98,7 +102,7 @@ Action plan_magic() {
     auto lightning=planned_lightning(); if(lightning.kind==ActionKind::Wand) return lightning;
     for(int d=0;d<4;++d) {
         RayResult ray=scan_ray(game.player,dxs[d],dys[d],5);
-        if(ray.monster==NONE || friendly_slot(ray.monster) || (!urgent && (!player_can_see_monster(ray.monster) || !can_see(ray.end)))) continue;
+        if(ray.monster==NONE || friendly_slot(ray.monster) || provokes_passive_dog(ray.monster) || (!urgent && (!player_can_see_monster(ray.monster) || !can_see(ray.end)))) continue;
         const auto& m=game.monsters[ray.monster];
         if(urgent && adjacent && ray.steps>1) continue;
         if(urgent && available(BANISH)) return cast(BANISH,d);
@@ -555,7 +559,7 @@ bool emergency_wand(uint8_t type, Action& choice) {
             for(int i = 0; i < MONSTERS; ++i) if(mask & (1u << i)) {
                 const auto& m = game.monsters[i];
                 if(friendly(m)) { unsuitable=true; break; }
-                if(type == WAND_POLYMORPH && (m.type < INCUBUS || m.type == LORD || m.hp < monster_health(m.type)/2)) {
+                if(type == WAND_POLYMORPH && (monster_rank(m.type) < INCUBUS || m.type == LORD || m.hp < monster_health(m.type)/2)) {
                     unsuitable = true; break;
                 }
                 if(!hostile(m) || controlled(m) || distance(m.pos,game.player) > 2) continue;
@@ -755,7 +759,25 @@ Action OmniscientAgent::choose_pickup(const DecisionContext&) {
     }
     return best >= 0 ? pickup(best) : Action{};
 }
+// Walking into a passive dog asks whether to feed it. A declined step waits for the
+// dog to wander away. A provoked dog is a normal melee target and never prompts.
 Action OmniscientAgent::choose_action(const DecisionContext& context) {
+    Action action = plan_action(context);
+    if(action.kind == ActionKind::Move) {
+        Position target{static_cast<uint8_t>(game.player.x + action.dx), static_cast<uint8_t>(game.player.y + action.dy)};
+        uint8_t index = monster_at(target);
+        if(index < HOSTILE_MONSTERS && game.monsters[index].type == DOG &&
+           monster_passive(game.monsters[index]) && !choose_dog_feeding(index)) {
+            Action wait;
+            wait.kind = ActionKind::Wait;
+            wait.goal = "wait for the dog to wander";
+            return wait;
+        }
+    }
+    return action;
+}
+
+Action OmniscientAgent::plan_action(const DecisionContext& context) {
     if(previous_study!=NONE && !studying() && !(game.known_spells & spell_bit(previous_study))) study_defer_until=context.turns+128;
     previous_study=studying() ? session.study_spell : uint8_t(NONE);
     if(studying()) { Action a; a.goal="continue spellbook study"; return a; }
@@ -765,7 +787,8 @@ Action OmniscientAgent::choose_action(const DecisionContext& context) {
         const Monster& m = game.monsters[i];
         int d = distance(m.pos,game.player);
         if(d <= 5 && can_see(m.pos)) ++threats;
-        if(d == 1 && (adjacent < 0 || m.hp < game.monsters[adjacent].hp)) adjacent = i;
+        // A passive dog is only a melee target when a ration will be offered for it.
+        if(d == 1 && !(m.type == DOG && monster_passive(m) && !choose_dog_feeding(static_cast<uint8_t>(i))) && (adjacent < 0 || m.hp < game.monsters[adjacent].hp)) adjacent = i;
     }
     if(game.known_spells && game.hp>=15 && game.mana*3<=player_max_mana() && find(POTION_MANA_RESTORATION)>=0 &&
        (threats || (game.has_amulet && game.known_spells & (spell_bit(BLINK)|spell_bit(PHASE_STEP)|spell_bit(BANISH)))))
@@ -778,8 +801,8 @@ Action OmniscientAgent::choose_action(const DecisionContext& context) {
     }
     if(pet_count()==4 && context.turns>=last_summon+128 && find(SCROLL_TAMING)>=0 && game.hp>danger().pressure+8) {
         bool better=false;
-        for(uint8_t i=0;i<HOSTILE_MONSTERS;++i) if(taming_target(i) && game.monsters[i].type>=GOBLIN && taming_chance(game.monsters[i],TamingMethod::Scroll)==100) better=true;
-        if(better) for(uint8_t p=HOSTILE_MONSTERS;p<MONSTERS;++p) if(game.monsters[p].type && game.monsters[p].type<=RATTLESNAKE) {
+        for(uint8_t i=0;i<HOSTILE_MONSTERS;++i) if(taming_target(i) && monster_rank(game.monsters[i].type)>=GOBLIN && taming_chance(game.monsters[i],TamingMethod::Scroll)==100) better=true;
+        if(better) for(uint8_t p=HOSTILE_MONSTERS;p<MONSTERS;++p) if(game.monsters[p].type && monster_rank(game.monsters[p].type)<=RATTLESNAKE) {
             last_summon=context.turns; Action a; a.kind=ActionKind::Dismiss; a.target=p; a.goal="make room for substantially stronger companion"; return a;
         }
     }
@@ -787,7 +810,7 @@ Action OmniscientAgent::choose_action(const DecisionContext& context) {
         for(uint8_t i=0;i<HOSTILE_MONSTERS;++i) {
             const Monster& target=game.monsters[i];
             if(!target.type || !taming_target(i) || !taming_chance(target,TamingMethod::Wand) ||
-               (pet_count() && target.type<=RATTLESNAKE)) continue;
+               (pet_count() && monster_rank(target.type)<=RATTLESNAKE)) continue;
             int scroll=find(SCROLL_TAMING);
             if(scroll>=0 && taming_chance(target,TamingMethod::Scroll)>=50) return use(scroll,"tame valuable creature",i);
             for(int d=0;d<4;++d) {
@@ -970,9 +993,9 @@ Action OmniscientAgent::choose_action(const DecisionContext& context) {
     // Real ray scanning determines the first hittable monster, including mimics.
     for(int d = 0; d < 4; ++d) {
         auto ray = scan_ray(game.player,dxs[d],dys[d],6);
-        if(ray.monster == NONE || friendly_slot(ray.monster)) continue;
+        if(ray.monster == NONE || friendly_slot(ray.monster) || provokes_passive_dog(ray.monster)) continue;
         const Monster& m = game.monsters[ray.monster];
-        bool dangerous = m.type >= ORC || game.hp < 12 || threats > 1;
+        bool dangerous = monster_rank(m.type) >= ORC || game.hp < 12 || threats > 1;
         if(!dangerous || (ray.steps > 4 && m.type != LORD)) continue;
         for(uint8_t type : {uint8_t(POTION_PARALYSIS),uint8_t(POTION_POISON),uint8_t(POTION_CONFUSION),uint8_t(POTION_BLINDNESS),uint8_t(POTION_SLOWING)}) {
             bool needed = type == POTION_PARALYSIS ? m.stun == 0 && ray.steps <= 2 :
@@ -980,7 +1003,7 @@ Action OmniscientAgent::choose_action(const DecisionContext& context) {
                 (type == POTION_CONFUSION || type == POTION_BLINDNESS) ? !monster_effect(m,MON_CONFUSED) && !m.stun :
                 !monster_effect(m,MON_SLOWED);
             int s = find(type);
-            if(s >= 0 && needed && (m.type >= INCUBUS || (adjacent >= 0 && game.hp < player_max_hp()*3/4))) {
+            if(s >= 0 && needed && (monster_rank(m.type) >= INCUBUS || (adjacent >= 0 && game.hp < player_max_hp()*3/4))) {
                 Action a; a.kind = ActionKind::Throw; a.slot = static_cast<uint8_t>(s);
                 a.dx = dxs[d]; a.dy = dys[d]; a.goal = "control dangerous monster"; a.destination = m.pos; return a;
             }
@@ -1017,9 +1040,9 @@ Action OmniscientAgent::choose_action(const DecisionContext& context) {
             bool needed = t == SCROLL_MASS_CONFUSE ? !monster_effect(m,MON_CONFUSED) && !m.stun :
                 t == SCROLL_MASS_POISON ? !monster_effect(m,MON_WEAKENED) : m.hp >= 20;
             if(s >= 0 && needed && player_can_see_monster(static_cast<uint8_t>(adjacent)) &&
-               (m.type >= INCUBUS || threats > 2)) return use(s,"control nearby threats");
+               (monster_rank(m.type) >= INCUBUS || threats > 2)) return use(s,"control nearby threats");
         }
-        if(game.hp < 12 && m.type >= ORC && !m.stun && !monster_effect(m,MON_CONFUSED)) {
+        if(game.hp < 12 && monster_rank(m.type) >= ORC && !m.stun && !monster_effect(m,MON_CONFUSED)) {
             if(find(SCROLL_FEAR) >= 0 && player_can_see_monster(static_cast<uint8_t>(adjacent)))
                 return use(find(SCROLL_FEAR),"escape unfavorable combat");
             if(find(SCROLL_TELEPORT) >= 0) return use(find(SCROLL_TELEPORT),"escape unfavorable combat");
@@ -1103,6 +1126,14 @@ Action OmniscientAgent::choose_action(const DecisionContext& context) {
 }
 
 namespace sim {
+bool choose_dog_feeding(uint8_t index) {
+    using namespace rogue;
+    // Only a passive dog can be fed. It needs a spare ration and a quiet moment,
+    // since feeding spends a turn; a provoked dog is fought instead.
+    if(index >= HOSTILE_MONSTERS || game.monsters[index].type != DOG || free_pet_slot() == NONE ||
+       (game.monsters[index].state & MON_AGGRO)) return false;
+    return quantity(FOOD) >= 2 && danger().pressure == 0;
+}
 rogue::FeatureChoice choose_feature_choice(uint8_t type) {
     using namespace rogue;
     FeatureChoice choice;
