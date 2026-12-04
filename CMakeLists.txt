@@ -46,13 +46,15 @@ endif()
 
 set(AVM_SYSROOT "${AVM_SDK_ROOT}/sysroot")
 set(AVM_INTERPRETER "${AVM_SDK_BIN}/avm/interp.hex")
+# Both device links below consume full-LTO application objects directly in LLD.
+set(AVM_STARTUP "${AVM_SYSROOT}/lib/crt0.lto.o")
 
 if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
     foreach(AVM_REQUIRED_FILE IN ITEMS
             "${AVM_CLANG}" "${AVM_LD}" "${AVM_IMAGE}"
             "${AVM_INTERPRETER}"
             "${AVM_SYSROOT}/include/avm.h"
-            "${AVM_SYSROOT}/lib/crt0.o"
+            "${AVM_STARTUP}"
             "${AVM_SYSROOT}/lib/libavm.a"
             "${AVM_SYSROOT}/lib/libavm-builtins.a")
         if(NOT EXISTS "${AVM_REQUIRED_FILE}")
@@ -112,7 +114,7 @@ add_custom_command(
     COMMAND "${AVM_LD}" -flavor gnu --entry=_start --gc-sections --lto-O2
         --avm-print-stack-usage --avm-print-stack-gaps
         -o "${ARDUROGUE2_ELF}"
-        "${AVM_SYSROOT}/lib/crt0.o"
+        "${AVM_STARTUP}"
         ${ARDUROGUE2_OBJECTS}
         "${AVM_SYSROOT}/lib/libavm.a"
         "${AVM_SYSROOT}/lib/libavm-builtins.a"
@@ -124,7 +126,7 @@ add_custom_command(
         "${AVM_LD}"
         "${AVM_IMAGE}"
         "${AVM_INTERPRETER}"
-        "${AVM_SYSROOT}/lib/crt0.o"
+        "${AVM_STARTUP}"
         "${AVM_SYSROOT}/lib/libavm.a"
         "${AVM_SYSROOT}/lib/libavm-builtins.a"
     COMMENT "Linking and packaging ardurogue2"
@@ -151,10 +153,10 @@ add_custom_command(
     COMMAND "${AVM_LD}" -flavor gnu --entry=_start --gc-sections --lto-O2
         --avm-print-stack-usage --avm-print-stack-gaps
         -o "${ARDUROGUE2_BENCH_ELF}"
-        "${AVM_SYSROOT}/lib/crt0.o" ${ARDUROGUE2_BENCH_OBJECTS}
+        "${AVM_STARTUP}" ${ARDUROGUE2_BENCH_OBJECTS}
         "${AVM_SYSROOT}/lib/libavm.a" "${AVM_SYSROOT}/lib/libavm-builtins.a"
     DEPENDS ${ARDUROGUE2_BENCH_OBJECTS} "${AVM_LD}"
-        "${AVM_SYSROOT}/lib/crt0.o" "${AVM_SYSROOT}/lib/libavm.a"
+        "${AVM_STARTUP}" "${AVM_SYSROOT}/lib/libavm.a"
         "${AVM_SYSROOT}/lib/libavm-builtins.a"
     COMMENT "Linking compiled turn benchmarks"
     VERBATIM)
