@@ -238,6 +238,74 @@ static uint8_t next_pet(uint8_t from, int8_t step) {
     }
     return NONE;
 }
+// Pick a direction or target for the known spell in ui.selection, or cast it now.
+__attribute__((noinline)) static InputAction cast_selected()
+{
+    status_clear();
+    defer_play_render();
+    ui.dirty = true;
+    if(game.paralyzed) {
+        ui.mode = PLAY;
+        status(F("You cannot cast now."));
+    } else if(game.mana < spell_cost(ui.selection)) {
+        ui.mode = PLAY;
+        status(F("Not enough mana."));
+    } else if(ui.mode == SPELL_TARGET) {
+        ui.mode = PLAY;
+        return INPUT_CAST_IMMEDIATE;
+    } else if(spell_directional(ui.selection)) {
+        ui.mode = SPELL_DIRECTION;
+    } else if(ui.selection == EXCHANGE) {
+        ui.use_target = next_exchange_target(NONE, 1);
+        ui.mode = ui.use_target == NONE ? PLAY : SPELL_TARGET;
+        if(ui.use_target == NONE) status(F("No visible target in range."));
+    } else {
+        ui.use_target = NONE;
+        ui.mode = PLAY;
+        return INPUT_CAST_IMMEDIATE;
+    }
+    return INPUT_NONE;
+}
+
+static InputAction aim_wand(uint8_t slot)
+{
+    defer_play_render();
+    ui.selection = slot;
+    if(!wand_needs_direction(game.inventory[slot])) return INPUT_WAND_IMMEDIATE;
+    ui.mode = WAND_DIRECTION;
+    return INPUT_NONE;
+}
+
+// A in the dungeon repeats the last spell, wand, throw/shot or equipment action.
+__attribute__((noinline)) static InputAction repeat_last_action()
+{
+    if(game.paralyzed) {
+        status(F("You cannot act!"));
+        return INPUT_WAIT;
+    }
+    const uint8_t repeat = session.repeat_slot;
+    if(repeat < INVENTORY) {
+        const Item& item = game.inventory[repeat];
+        ui.selection = repeat;
+        ui.use_target = NONE;
+        if(is_equipment(item.type) || is_offhand(item.type) ||
+           is_ring(item.type) || is_amulet(item.type))
+            return INPUT_USE_INVENTORY;
+        // Cursed and unreliable wands fire without asking, so A never repeats them.
+        if(is_wand(item.type) && !wand_afflicted(item)) return aim_wand(repeat);
+        if(is_throwable_or_shootable(item.type)) {
+            ui.mode = PROJECTILE_DIRECTION;
+            return INPUT_NONE;
+        }
+    } else if(repeat != NONE) {
+        ui.selection = static_cast<uint8_t>(repeat & ~REPEAT_SPELL);
+        if(game.known_spells & spell_bit(ui.selection)) return cast_selected();
+    }
+    session.repeat_slot = NONE;
+    status(F("There is nothing here."));
+    return INPUT_WAIT;
+}
+
 // Defer wand/projectile activation to the main loop so this UI frame unwinds first.
 __attribute__((noinline)) InputAction handle_input(uint8_t buttons)
 {
@@ -264,12 +332,16 @@ __attribute__((noinline)) InputAction handle_input(uint8_t buttons)
     }
     uint8_t direction = directional_press(buttons, edges);
     if(ui.mode == COMPANIONS || ui.mode == DISMISS_CONFIRM) {
-        if(edges & AVM_BUTTON_B) { ui.mode = ui.mode == COMPANIONS ? PLAY : COMPANIONS; ui.dirty = true; }
+        if(edges & AVM_BUTTON_B) {
+            if(ui.mode == COMPANIONS) status_clear(); // Erase the list from the status pane.
+            ui.mode = ui.mode == COMPANIONS ? PLAY : COMPANIONS;
+            ui.dirty = true;
+        }
         else if(direction && ui.mode == COMPANIONS) {
             ui.selection = next_pet(ui.selection, direction == AVM_BUTTON_U || direction == AVM_BUTTON_L ? -1 : 1);
             ui.dirty = true;
         } else if(edges & AVM_BUTTON_A) {
-            if(ui.mode == DISMISS_CONFIRM) { ui.use_target = ui.selection; ui.mode = PLAY; ui.dirty = true; return INPUT_DISMISS_PET; }
+            if(ui.mode == DISMISS_CONFIRM) { status_clear(); ui.use_target = ui.selection; ui.mode = PLAY; ui.dirty = true; return INPUT_DISMISS_PET; }
             if(ui.selection != NONE) ui.mode = DISMISS_CONFIRM;
             ui.dirty = true;
         }
@@ -290,20 +362,9 @@ __attribute__((noinline)) InputAction handle_input(uint8_t buttons)
             else ui.use_target = next_exchange_target(ui.use_target, step);
             ui.dirty = true;
         } else if(edges & AVM_BUTTON_A) {
-            status_clear(); defer_play_render();
-            if(game.paralyzed) { ui.mode = PLAY; status(F("You cannot cast now.")); }
-            else if(game.mana < spell_cost(ui.selection)) { ui.mode = PLAY; status(F("Not enough mana.")); }
-            else if(ui.mode == SPELL_TARGET) {
-                ui.mode = PLAY; ui.dirty = true; return INPUT_CAST_IMMEDIATE;
-            } else if(spell_directional(ui.selection)) ui.mode = SPELL_DIRECTION;
-            else if(ui.selection == EXCHANGE) {
-                ui.use_target = next_exchange_target(NONE, 1);
-                ui.mode = ui.use_target == NONE ? PLAY : SPELL_TARGET;
-                if(ui.use_target == NONE) status(F("No visible target in range."));
-            } else {
-                ui.use_target = NONE; ui.mode = PLAY; ui.dirty = true; return INPUT_CAST_IMMEDIATE;
-            }
-            ui.dirty = true;
+            if(ui.mode == SPELL_MENU)
+                session.repeat_slot = static_cast<uint8_t>(REPEAT_SPELL | ui.selection);
+            return cast_selected();
         }
         return INPUT_NONE;
     }
@@ -332,7 +393,7 @@ __attribute__((noinline)) InputAction handle_input(uint8_t buttons)
         }
         return INPUT_NONE;
     }
-    if(ui.mode == FULL_MAP || ui.mode == OBJECT_MAP) {
+    if(ui.mode == FULL_MAP || ui.mode == OBJECT_MAP || ui.mode == CHARACTER) {
         if(edges & (AVM_BUTTON_A | AVM_BUTTON_B)) {
             ui.mode = PLAY;
             status_clear();
@@ -374,7 +435,7 @@ __attribute__((noinline)) InputAction handle_input(uint8_t buttons)
         if(direction == AVM_BUTTON_U && ui.selection) {
             --ui.selection;
             ui.dirty = true;
-        } else if(direction == AVM_BUTTON_D && ui.selection < 8) {
+        } else if(direction == AVM_BUTTON_D && ui.selection < MENU_ENTRIES - 1) {
             ++ui.selection;
             ui.dirty = true;
         } else if(edges & AVM_BUTTON_B) {
@@ -383,13 +444,13 @@ __attribute__((noinline)) InputAction handle_input(uint8_t buttons)
             ui.dirty = true;
         } else if(edges & AVM_BUTTON_A) {
             switch(ui.selection) {
-            case 0:
+            case MENU_WAIT:
                 ui.mode = PLAY;
                 status_clear();
                 status(F("You wait and search."));
                 pending = INPUT_WAIT_SEARCH;
                 break;
-            case 1: {
+            case MENU_USE: {
                 ui.mode = PLAY;
                 uint8_t slot = choose_item(F("Use which item?"), nullptr);
                 if(slot != NONE) {
@@ -397,12 +458,8 @@ __attribute__((noinline)) InputAction handle_input(uint8_t buttons)
                     uint8_t target = NONE;
                     if(is_wand(type)) {
                         status_clear();
-                        defer_play_render();
-                        ui.selection = slot;
-                        if(wand_needs_direction(game.inventory[slot]))
-                            ui.mode = WAND_DIRECTION;
-                        else
-                            pending = INPUT_WAND_IMMEDIATE;
+                        session.repeat_slot = slot;
+                        pending = aim_wand(slot);
                     } else if(type == SCROLL_TAMING) {
                         ui.selection = slot;
                         ui.use_target = next_taming_target(NONE, 1);
@@ -434,7 +491,7 @@ __attribute__((noinline)) InputAction handle_input(uint8_t buttons)
                 } else status_clear();
                 break;
             }
-            case 2: {
+            case MENU_DROP: {
                 ui.mode = PLAY;
                 uint8_t slot = choose_item(F("Drop which item?"), nullptr);
                 if(slot != NONE) {
@@ -456,11 +513,12 @@ __attribute__((noinline)) InputAction handle_input(uint8_t buttons)
                 } else status_clear();
                 break;
             }
-            case 3: {
+            case MENU_THROW: {
                 ui.mode = PLAY;
                 uint8_t slot = choose_item(F("Throw/Shoot what?"), is_throwable_or_shootable);
                 if(slot != NONE) {
                     ui.selection = slot;
+                    session.repeat_slot = slot;
                     ui.mode = PROJECTILE_DIRECTION;
                 } else {
                     status_clear();
@@ -471,20 +529,21 @@ __attribute__((noinline)) InputAction handle_input(uint8_t buttons)
                 }
                 break;
             }
-            case 4: ui.mode = FULL_MAP; break;
-            case 5:
+            case MENU_CHARACTER: ui.mode = CHARACTER; status_clear(); break;
+            case MENU_MAP: ui.mode = FULL_MAP; break;
+            case MENU_SAVE:
                 save_resumable_game();
                 ui.has_save = true;
                 ui.mode = TITLE;
                 break;
-            case 8: ui.mode = COMPANIONS; ui.selection = next_pet(NONE, 1); status_clear(); break;
-            case 7:
+            case MENU_COMPANIONS: ui.mode = COMPANIONS; ui.selection = next_pet(NONE, 1); status_clear(); break;
+            case MENU_CAST:
                 status_clear();
                 ui.mode = SPELL_MENU;
                 ui.selection = next_known_spell(NONE, 1);
                 if(ui.selection == NONE) { ui.mode = PLAY; status(F("You know no spells.")); }
                 break;
-            case 6:
+            case MENU_ABANDON:
                 render_play();
                 if(yesno(F("Abandon this game?")))
                     finish(ABANDONED);
@@ -506,15 +565,7 @@ __attribute__((noinline)) InputAction handle_input(uint8_t buttons)
         pending = dx > 0 ? INPUT_MOVE_RIGHT : dx < 0 ? INPUT_MOVE_LEFT : dy > 0 ? INPUT_MOVE_DOWN : INPUT_MOVE_UP;
     } else if(edges & AVM_BUTTON_A) {
         status_clear();
-        if(!game.paralyzed && session.repeat_slot < INVENTORY &&
-           (is_equipment(game.inventory[session.repeat_slot].type) || is_offhand(game.inventory[session.repeat_slot].type) ||
-            is_ring(game.inventory[session.repeat_slot].type) || is_amulet(game.inventory[session.repeat_slot].type))) {
-            ui.selection = session.repeat_slot; ui.use_target = NONE; pending = INPUT_USE_INVENTORY;
-        } else {
-            session.repeat_slot = NONE;
-            status(game.paralyzed ? F("You cannot act!") : F("There is nothing here."));
-            pending = INPUT_WAIT;
-        }
+        pending = repeat_last_action();
     } else {
         return INPUT_NONE;
     }

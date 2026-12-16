@@ -19,8 +19,9 @@ turn-based dungeon crawl for a 128x64 monochrome screen.
 Every character starts with an equipped torch. Innate sight is one tile; lights,
 rings of illumination and amulets of brilliance add sight, capped at six tiles.
 Blindness temporarily reduces sight to the player's tile while explored terrain
-remains remembered. The HUD displays effective light radius. The offhand slot
-accepts one light or shield, with no bow or two-handed weapon restriction.
+remains remembered. The Character screen shows effective light radius. The
+offhand slot accepts one light or shield, with no bow or two-handed weapon
+restriction.
 Candles, torches and lanterns burn probabilistically on elapsed turns; inventory
 labels show approximate remaining turns. Shields add intrinsic defense and share
 ordinary equipment enchantment and curse rules. See the mechanics, validation,
@@ -81,7 +82,8 @@ Every character starts with Magic Dart and 6/6 MP. Learn nineteen other spells f
 five fixed themed, nonstacking spellbooks through 40–80 ordinary turns of study.
 Prepare food and light, choose a quiet location, and press B to cancel between
 animated study updates. Any gameplay message interrupts learning and keeps the
-book. **CAST SPELL** is in the scrolling action menu; the HUD shows MP. Mana
+book. **Cast Spell** is second in the action menu, and A in the dungeon casts the
+last spell again. The HUD shows MP. Mana
 regenerates silently every 16 nonstarving turns, or every 8 with Meditation
 (every 32 when cursed). Mana Restoration potions recover 50–100% of maximum MP.
 Use Item opens a book member menu; each spell requires separate study and a
@@ -94,7 +96,7 @@ the reliably early Book of Companions, tame eligible creatures with scrolls,
 thrown Friendship potions or Domination wands, feed a wandering dog a food
 ration, or receive an altar companion. Companions never strike passive monsters,
 and a companion's strike makes its target aggressive.
-Use **COMPANIONS** to inspect HP and conditions or confirm permanent dismissal.
+Use **Companions** to inspect HP and conditions or confirm permanent dismissal.
 Pets can die, intercept your spells, and retain their ordinary glyphs when tamed.
 See [the companion guide](docs/PETS.md) and [measured results](docs/PETS-RESULTS.md).
 
@@ -368,11 +370,11 @@ about 1.6 HP per landed hit.
 | Dungeon | Direction pad | Move, attack, or open a door |
 | Dungeon | Move onto an item | Prompt to pick up each item on the tile, topmost first |
 | Dungeon | Move onto stairs | Prompt to take the stairs |
-| Dungeon | A | Repeat the last equipment action or wait |
+| Dungeon | A | Repeat the last spell, wand, shot, throw or equipment action |
 | Pickup or stairs prompt | A/B | Confirm or cancel the action |
 | Dungeon | B | Open the action menu |
 | Status prompt | A | Continue a long message after `[more]` |
-| Action menu | Up/Down, A | Choose Wait/Search, use item, drop item, Throw/Shoot, full map, save and exit, or abandon |
+| Action menu | Up/Down, A | Choose Wait/Search, Cast Spell, Use Item, Throw/Shoot, Drop Item, Character, Full Map, Companions, Save & Exit or Abandon |
 | Item selection | Up/Down, A | Select an item for the chosen action |
 | Item selection | B | Cancel selection |
 | Identify/Enchant/Uncurse target selection | B | Cancel without consuming the scroll or a turn |
@@ -382,7 +384,13 @@ about 1.6 HP per landed hit.
 | Projectile direction | Direction pad | Shoot/throw cardinally; B cancels without a turn |
 | Confirmation | A/B | Confirm or cancel abandoning the game |
 | Projectile direction, full map | B | Return to the dungeon |
+| Character screen | A/B | Return to the dungeon without spending a turn |
 | Detect Objects map | A/B | Return to the dungeon without spending a turn |
+
+The action menu covers only the right half of the screen, so the dungeon stays
+visible behind it. A repeats a spell, wand or shot by asking for its direction
+or target again; spells and wands that need neither take effect at once. Cursed
+and unreliable wands are never repeated. With nothing to repeat, A waits a turn.
 
 Saving exits to the title screen. Continuing consumes the save so a death
 cannot be undone by reloading it. A completed or abandoned run updates the
@@ -392,8 +400,11 @@ Amulet drop until it dies. Compatible food, arrows, potions, and scrolls merge i
 ground stacks when possible. If the ground cannot hold an item, the game asks for an
 explicit discard confirmation. The amulet cannot be dropped.
 
-The dungeon screen shows dungeon depth, player level, and health above a
-word-wrapped status area. Messages from one action, including enemy responses,
+The dungeon screen shows dungeon depth, player level, health and mana above a
+word-wrapped status area. **Hungry** appears beside the level when food runs low,
+with a one-time message, and changes to **Starving** when it runs out. The
+Character screen lists experience, combat statistics, light radius, food and
+active conditions. Messages from one action, including enemy responses,
 accumulate there; the next action clears them. Longer messages pause at
 `[more]` until A is pressed.
 

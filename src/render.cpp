@@ -639,6 +639,10 @@ __attribute__((noinline)) static void render_dungeon_view()
 __attribute__((noinline)) static void render_stats()
 {
     avm_draw_textf_P(67, 5, F("D%u LV%u"), game.floor + 1, game.level);
+    if(game.hunger < STUDY_HUNGRY) {
+        if(game.hunger) avm_draw_text_P(104, 5, F("Hungry"));
+        else avm_draw_text_P(99, 5, F("Starving"));
+    }
     avm_draw_textf_P(67, 13, F("HP: %u/%u"), game.hp, player_max_hp());
     avm_draw_textf_P(67, 20, F("MP: %u/%u"), game.mana, player_max_mana());
 }
@@ -741,17 +745,74 @@ __attribute__((noinline)) static void render_title()
 __attribute__((noinline)) static void render_menu()
 {
     static const char AVM_PROGMEM* const AVM_PROGMEM names[] = {
-        F("WAIT/SEARCH"), F("USE ITEM"), F("DROP ITEM"), F("Throw/Shoot"),
-        F("FULL MAP"), F("SAVE & EXIT"), F("ABANDON"), F("CAST SPELL"), F("COMPANIONS")
+        F("Wait/Search"), F("Cast Spell"), F("Use Item"), F("Throw/Shoot"), F("Drop Item"),
+        F("Character"), F("Full Map"), F("Companions"), F("Save & Exit"), F("Abandon")
     };
-    avm_draw_text_P(10, 8, F("ACTION MENU"));
-    uint8_t top = ui.selection < 7 ? 0 : ui.selection - 6;
-    for(uint8_t row = 0; row < 7 && top + row < 9; ++row) {
-        uint8_t i = top + row;
+    static_assert(sizeof names / sizeof names[0] == MENU_ENTRIES, "menu rows");
+    // Only the right pane is replaced; the dungeon stays in the framebuffer.
+    avm_draw_filled_rect_black(65, 0, 63, 64);
+    for(uint8_t i = 0; i < MENU_ENTRIES; ++i) {
+        const int16_t y = static_cast<int16_t>(7 + 6 * i);
         if(i == ui.selection)
-            avm_draw_text_P(4, static_cast<int16_t>(17 + 7 * row), F(">"));
-        avm_draw_text_P(12, static_cast<int16_t>(17 + 7 * row), names[i]);
+            avm_draw_text_P(67, y, F(">"));
+        avm_draw_text_P(74, y, names[i]);
     }
+}
+
+// Conditions on the character screen flow left to right and wrap.
+static void draw_condition(bool active, const char AVM_PROGMEM* name, uint8_t& x, uint8_t& y)
+{
+    if(!active) return;
+    const int16_t width = avm_draw_text_P(128, y, name).x - 128; // Measure offscreen.
+    if(x > 1 && x + width > 128) {
+        x = 1;
+        y = static_cast<uint8_t>(y + 7);
+    }
+    x = static_cast<uint8_t>(avm_draw_text_P(x, y, name).x + 3);
+}
+
+__attribute__((noinline)) static void render_conditions()
+{
+    uint8_t x = 1, y = 49;
+    draw_condition(!game.hunger, F("Starving"), x, y);
+    draw_condition(game.hunger && game.hunger < STUDY_HUNGRY, F("Hungry"), x, y);
+    draw_condition(game.paralyzed, F("Paralyzed"), x, y);
+    draw_condition(game.confused, F("Confused"), x, y);
+    draw_condition(game.blindness, F("Blind"), x, y);
+    draw_condition(game.slowed, F("Slowed"), x, y);
+    draw_condition(game.weakened, F("Weakened"), x, y);
+    draw_condition(player_is_invisible(), F("Invisible"), x, y);
+    draw_condition(game.see_invisible, F("See invis."), x, y);
+    draw_condition(game.haste, F("Haste"), x, y);
+    draw_condition(game.levitation, F("Levitating"), x, y);
+    draw_condition(game.fire_resistance, F("Fire resist"), x, y);
+    if(x == 1) avm_draw_text_P(1, 49, F("No active effects"));
+}
+
+__attribute__((noinline)) static void render_character()
+{
+    avm_draw_textf_P(1, 7, F("Level %u"), game.level);
+    if(game.level < MAX_LEVEL) avm_draw_textf_P(66, 7, F("XP %u/%u"), game.xp, level_xp(game.level));
+    else avm_draw_text_P(66, 7, F("XP Max"));
+    avm_draw_textf_P(1, 14, F("HP %u/%u"), game.hp, player_max_hp());
+    avm_draw_textf_P(66, 14, F("MP %u/%u"), game.mana, player_max_mana());
+    const uint8_t strength = player_strength();
+    avm_draw_textf_P(1, 21, F("Strength %u"), strength);
+    avm_draw_textf_P(66, 21, F("Armor %u"), player_armor_rating());
+    avm_draw_textf_P(1, 28, F("Dexterity %u"), player_dexterity());
+    const WeaponDefinition weapon = weapon_definition(game.weapon_slot < INVENTORY
+        ? game.inventory[game.weapon_slot].type : uint8_t(NO_ITEM));
+    avm_draw_textf_P(66, 28, F("Damage %u-%u"),
+        physical_raw_damage(weapon.minimum_damage, strength),
+        physical_raw_damage(weapon.maximum_damage, strength));
+    avm_draw_textf_P(1, 35, F("Magic res. %u"), game.magic_resistance);
+    // Speed is a turn cost, so a lower value than the base is faster.
+    const uint8_t cost = player_speed_cost();
+    avm_draw_text_P(66, 35, cost < game.speed ? F("Speed Fast") :
+        cost > game.speed ? F("Speed Slow") : F("Speed Normal"));
+    avm_draw_textf_P(1, 42, F("Light %u"), player_light_radius());
+    avm_draw_textf_P(66, 42, F("Food %u%%"), static_cast<uint8_t>(game.hunger * 100u / 255));
+    render_conditions();
 }
 
 // Keep the modal rendering boundary visible to complete-response profiling.
@@ -1005,7 +1066,7 @@ __attribute__((noinline)) static void render_end()
 __attribute__((noinline)) void render()
 {
     play_render_pending = false;
-    if(ui.mode != PLAY)
+    if(ui.mode != PLAY && ui.mode != MENU)
         avm_draw_filled_rect_black(0, 0, 128, 64);
     switch(ui.mode) {
     case TITLE: render_title(); break;
@@ -1021,6 +1082,7 @@ __attribute__((noinline)) void render()
     case OBJECT_MAP: render_full_map(); break;
     case END: render_end(); break;
     case END_PENDING: render_play(); break;
+    case CHARACTER: render_character(); break;
     }
     avm_display(false);
     ui.dirty = false;

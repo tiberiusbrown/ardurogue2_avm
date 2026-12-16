@@ -13,6 +13,7 @@
 #include <cstring>
 #include <initializer_list>
 #include <string>
+#include <utility>
 
 uint8_t __avm_framebuffer[1024] = {};
 void (*avm_test_text_hook)(int16_t, int16_t, const char*) = nullptr;
@@ -939,8 +940,111 @@ static bool check_book_render() {
            book_text.find("40t")!=std::string::npos && book_text.find("60t")!=std::string::npos &&
            book_text.find("Slumber")!=std::string::npos && !std::memcmp(&before,&game,sizeof game);
 }
+static std::string screen_text;
+static bool screen_in_bounds;
+static int16_t screen_min_x;
+static void capture_screen_text(int16_t x, int16_t y, const char* text)
+{
+    if(x >= 128) return; // Offscreen width measurement.
+    screen_text += text;
+    screen_text += '|';
+    screen_in_bounds = screen_in_bounds && x >= screen_min_x && y >= 5 && y <= 63 &&
+        x + int(std::strlen(text)) * 4 <= 128;
+}
+static std::string capture_screen(int16_t min_x)
+{
+    screen_text.clear(); screen_in_bounds = true; screen_min_x = min_x;
+    avm_test_text_hook = capture_screen_text;
+    rogue::render();
+    avm_test_text_hook = nullptr;
+    return screen_text;
+}
+
+static bool check_action_menu()
+{
+    using namespace rogue;
+    start_new(0x4312);
+    ui = {}; ui.mode = PLAY;
+    render_play();
+    uint8_t dungeon[1024];
+    std::memcpy(dungeon, __avm_framebuffer, sizeof dungeon);
+    ui.mode = MENU; ui.selection = MENU_WAIT;
+    Game before = game;
+    // Every row fits the right pane, without scrolling or all-caps labels.
+    if(capture_screen(65) != ">|Wait/Search|Cast Spell|Use Item|Throw/Shoot|Drop Item|Character|"
+       "Full Map|Companions|Save & Exit|Abandon|" || !screen_in_bounds) return false;
+    for(unsigned page = 0; page < 8; ++page) {
+        if(std::memcmp(dungeon + page * 128, __avm_framebuffer + page * 128, 65)) return false;
+        for(unsigned x = 65; x < 128; ++x)
+            if(__avm_framebuffer[page * 128 + x]) return false;
+    }
+    ui.selection = MENU_ABANDON;
+    return capture_screen(65).find("Companions|Save & Exit|>|Abandon|") != std::string::npos &&
+        !std::memcmp(&before, &game, sizeof game);
+}
+
+static bool check_character_screen()
+{
+    using namespace rogue;
+    start_new(0x4312);
+    ui = {}; ui.mode = CHARACTER;
+    Game before = game;
+    std::string text = capture_screen(0);
+    if(text != "Level 1|XP 0/7|HP 18/18|MP 6/6|Strength 5|Armor 0|Dexterity 4|Damage 1-3|"
+       "Magic res. 2|Speed Normal|Light 3|Food 86%|No active effects|" || !screen_in_bounds ||
+       std::memcmp(&before, &game, sizeof game)) return false;
+    game.hunger = 30; game.confused = game.slowed = game.weakened = game.haste = 4;
+    game.paralyzed = game.invisible = game.see_invisible = game.levitation = game.fire_resistance = 4;
+    text = capture_screen(0);
+    for(const char* name : {"Hungry|", "Paralyzed|", "Confused|", "Slowed|", "Weakened|", "Invisible|",
+                            "See invis.|", "Haste|", "Levitating|", "Fire resist|"})
+        if(text.find(name) == std::string::npos) return false;
+    if(!screen_in_bounds || text.find("No active effects") != std::string::npos) return false;
+    game.level = MAX_LEVEL; game.hunger = 0;
+    text = capture_screen(0);
+    return text.find("XP Max|") != std::string::npos && text.find("Starving|") != std::string::npos;
+}
+
+static bool check_hunger_hud()
+{
+    using namespace rogue;
+    start_new(0x4312);
+    ui = {}; ui.mode = PLAY;
+    for(auto [hunger, word] : {std::pair<uint8_t, const char*>{STUDY_HUNGRY, ""},
+                               {STUDY_HUNGRY - 1, "Hungry"}, {1, "Hungry"}, {0, "Starving"}}) {
+        game.hunger = hunger;
+        std::string text = capture_screen(0);
+        if((text.find("Hungry|") != std::string::npos) != !std::strcmp(word, "Hungry") ||
+           (text.find("Starving|") != std::string::npos) != !std::strcmp(word, "Starving")) return false;
+    }
+    return true;
+}
+
+// Full-screen lists must not leave pixels in the status pane behind.
+static bool check_status_pane_restore()
+{
+    using namespace rogue;
+    for(Mode mode : {COMPANIONS, DISMISS_CONFIRM, CHARACTER}) {
+        start_new(0x4312);
+        game.monsters[HOSTILE_MONSTERS] = {game.player, HOUND, 14, 0, {0, 0}, 0};
+        ui = {}; ui.mode = mode; ui.selection = HOSTILE_MONSTERS;
+        std::memset(__avm_framebuffer, 0xff, sizeof __avm_framebuffer);
+        handle_input(mode == DISMISS_CONFIRM ? AVM_BUTTON_A : AVM_BUTTON_B);
+        if(ui.mode != PLAY) return false;
+        render();
+        for(unsigned y = 23; y < 64; ++y)
+            for(unsigned x = 65; x < 128; ++x)
+                if(__avm_framebuffer[(y / 8) * 128 + x] & (1u << (y % 8))) return false;
+    }
+    return true;
+}
+
 int main()
 {
+    if(!check_action_menu()) { std::fprintf(stderr, "Action menu layout or dungeon pane failed\n"); return 1; }
+    if(!check_character_screen()) { std::fprintf(stderr, "Character screen contents or bounds failed\n"); return 1; }
+    if(!check_hunger_hud()) { std::fprintf(stderr, "HUD hunger word failed\n"); return 1; }
+    if(!check_status_pane_restore()) { std::fprintf(stderr, "Status pane kept list pixels\n"); return 1; }
     if(!check_pickup_messages()) {
         std::fprintf(stderr, "New/existing pickup stack messages failed\n");
         return 1;

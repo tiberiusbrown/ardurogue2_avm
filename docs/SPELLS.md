@@ -130,14 +130,15 @@ versions under the existing no-migration policy.
 
 ## Controls
 
-Open the action menu with B and scroll to **CAST SPELL**. The nine-entry action
-menu scrolls through seven rows. The spell menu contains only learned spells;
+Open the action menu with B and choose **Cast Spell**, the second entry. In the
+dungeon, A casts the last spell again. The spell menu contains only learned spells;
 each shows its cost, with `!` for insufficient MP. A confirms; B cancels freely.
 Directional spells request a cardinal direction. Exchange offers eligible visible
 monsters, highlights the selected tile and uses direction buttons to cycle them.
 B cancels without MP, turns or RNG use. Spells without a target resolve after
 confirmation. Gameplay resolution occurs after selection frames unwind. The HUD
-shows current/maximum MP, sight radius and temporary See Invisible's `S` marker.
+shows current/maximum MP. The Character screen shows sight radius and active
+conditions, including See Invisible.
 
 ## Distribution and agents
 

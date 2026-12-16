@@ -44,7 +44,7 @@ The [expansion report](../docs/MAGIC-EXPANSION-RESULTS.md) records the historica
 
 ## Run
 
-Build the game and run all 140 cases once:
+Build the game and run all 142 cases once:
 
 ```text
 cmake -S . -B build -DCMAKE_BUILD_TYPE=RelWithDebInfo -DAVM_SDK_ROOT=<sdk>
@@ -265,7 +265,7 @@ the complete stack bound for production and benchmark ELFs. Results are in
 
 ## Companion workloads
 
-The current 140-case suite retains every previous workload and adds full-party
+The companion suite of 140 cases retains every previous workload and adds full-party
 turns, player/pet trap swapping, four recalls, summoning with three existing pets,
 real study, overpowered Domination, friendly spell interception, Wisp attacks,
 twelve traps with twelve hostiles/four pets, combat recovery denial at clock wrap,
@@ -273,3 +273,13 @@ and actual four-pet recovery with twelve distant living hostiles. Outcome checks
 verify that recalls, swaps, healing, resource payment and first-hit damage really
 occur. [The pet report](../docs/PETS-RESULTS.md) records the final stack bound,
 maximum timings, localized optimizations, and retained artifacts.
+
+## Menu workloads
+
+`menu_open` draws the action menu over a dense dungeon view, and
+`character_screen` draws the Character screen with every condition active. Neither
+spends a turn.
+
+Every generated script turns off LLDB's `target.process.use-delayed-breakpoints`.
+`avm run-for` does not install deferred breakpoints, so it would otherwise run to
+its deadline.

@@ -138,15 +138,159 @@ static void check_dog_feeding_prompt()
     }
 }
 
+// Press and release one button in the dungeon or a prompt.
+static rogue::InputAction press(uint8_t button)
+{
+    using namespace rogue;
+    InputAction input = handle_input(button);
+    handle_input(0);
+    return input;
+}
+
+static void repeat_fixture()
+{
+    using namespace rogue;
+    start_new(71);
+    std::memset(game.walls, 0, sizeof game.walls);
+    std::memset(game.monsters, 0, sizeof game.monsters);
+    std::memset(game.inventory, 0, sizeof game.inventory);
+    game.offhand_slot = NONE;
+    game.door_count = 0;
+    game.player = {10, 10};
+    game.hp = game.max_hp = 200;
+    game.mana = 16;
+    ui = {};
+    ui.mode = PLAY;
+    avm_test_button_count = avm_test_button_index = 0;
+}
+
+static void open_menu_row(uint8_t row)
+{
+    using namespace rogue;
+    require(press(AVM_BUTTON_B) == INPUT_NONE && ui.mode == MENU && ui.selection == MENU_WAIT,
+            "B did not open the menu at its first row");
+    for(uint8_t i = 0; i < row; ++i) press(AVM_BUTTON_D);
+    require(ui.selection == row, "menu navigation missed a row");
+}
+
+// A inside a modal list: release, then confirm its first entry.
+static rogue::InputAction confirm_first_entry()
+{
+    avm_test_buttons[0] = 0;
+    avm_test_buttons[1] = AVM_BUTTON_A;
+    avm_test_button_count = 2;
+    avm_test_button_index = 0;
+    return press(AVM_BUTTON_A);
+}
+
+static void check_menu_and_character_screen()
+{
+    using namespace rogue;
+    repeat_fixture();
+    open_menu_row(MENU_ABANDON);
+    press(AVM_BUTTON_D);
+    require(ui.selection == MENU_ABANDON, "menu ran past its last row");
+    press(AVM_BUTTON_B);
+    for(uint8_t dismiss : {uint8_t(AVM_BUTTON_A), uint8_t(AVM_BUTTON_B)}) {
+        open_menu_row(MENU_CHARACTER);
+        Game before = game;
+        require(press(AVM_BUTTON_A) == INPUT_NONE && ui.mode == CHARACTER,
+                "Character row did not open the character screen");
+        require(press(AVM_BUTTON_U) == INPUT_NONE && ui.mode == CHARACTER,
+                "direction left the character screen");
+        require(press(dismiss) == INPUT_NONE && ui.mode == PLAY &&
+                !std::memcmp(&before, &game, sizeof game),
+                "character screen spent a turn or changed state");
+    }
+}
+
+static void check_repeat_action()
+{
+    using namespace rogue;
+    // Nothing to repeat: A still waits.
+    repeat_fixture();
+    require(press(AVM_BUTTON_A) == INPUT_WAIT && ui.mode == PLAY, "A without a repeat did not wait");
+
+    // Menu to Magic Dart is one row down; A then reopens its direction prompt.
+    repeat_fixture();
+    open_menu_row(MENU_CAST);
+    require(press(AVM_BUTTON_A) == INPUT_NONE && ui.mode == SPELL_MENU, "Cast Spell row");
+    require(press(AVM_BUTTON_A) == INPUT_NONE && ui.mode == SPELL_DIRECTION, "spell pick");
+    press(AVM_BUTTON_B);
+    Game before = game;
+    require(press(AVM_BUTTON_A) == INPUT_NONE && ui.mode == SPELL_DIRECTION &&
+            ui.selection == MAGIC_DART && !std::memcmp(&before, &game, sizeof game),
+            "A did not repeat the directional spell");
+    require(press(AVM_BUTTON_R) == INPUT_CAST_RIGHT && ui.mode == PLAY, "repeated spell direction");
+
+    // Self spells cast at once; missing mana keeps the repeat without a turn.
+    game.known_spells |= spell_bit(BLINK);
+    session.repeat_slot = REPEAT_SPELL | BLINK;
+    ui.use_target = 3;
+    require(press(AVM_BUTTON_A) == INPUT_CAST_IMMEDIATE && ui.selection == BLINK &&
+            ui.use_target == NONE && ui.mode == PLAY, "A did not repeat the self spell");
+    game.mana = 0;
+    before = game;
+    require(press(AVM_BUTTON_A) == INPUT_NONE && ui.mode == PLAY &&
+            session.repeat_slot == (REPEAT_SPELL | BLINK) &&
+            !std::memcmp(&before, &game, sizeof game), "repeat without mana");
+    game.paralyzed = 3;
+    require(press(AVM_BUTTON_A) == INPUT_WAIT && session.repeat_slot == (REPEAT_SPELL | BLINK),
+            "paralysis discarded the repeat");
+    game.paralyzed = 0;
+    session.repeat_slot = REPEAT_SPELL | SHOCKWAVE; // Not learned.
+    require(press(AVM_BUTTON_A) == INPUT_WAIT && session.repeat_slot == NONE, "unknown spell repeated");
+
+    // Wands picked from Use Item repeat through their own aiming rules.
+    repeat_fixture();
+    game.inventory[0] = {WAND_FIRE, 3};
+    open_menu_row(MENU_USE);
+    require(confirm_first_entry() == INPUT_NONE && ui.mode == WAND_DIRECTION &&
+            session.repeat_slot == 0, "wand pick was not remembered");
+    press(AVM_BUTTON_B);
+    require(press(AVM_BUTTON_A) == INPUT_NONE && ui.mode == WAND_DIRECTION && ui.selection == 0,
+            "A did not repeat the wand");
+    press(AVM_BUTTON_B);
+    set_wand_modifier(game.inventory[0], WAND_SPREADING);
+    require(press(AVM_BUTTON_A) == INPUT_WAND_IMMEDIATE && ui.mode == PLAY, "spreading wand repeat");
+    for(WandModifier modifier : {WAND_CURSED, WAND_UNRELIABLE}) {
+        set_wand_modifier(game.inventory[0], modifier);
+        session.repeat_slot = 0;
+        before = game;
+        require(press(AVM_BUTTON_A) == INPUT_WAIT && session.repeat_slot == NONE &&
+                !std::memcmp(&before, &game, sizeof game), "A fired an afflicted wand");
+    }
+
+    // Throw/Shoot picks repeat to a direction prompt.
+    repeat_fixture();
+    game.inventory[0] = {ARROWS, 9};
+    open_menu_row(MENU_THROW);
+    require(confirm_first_entry() == INPUT_NONE && ui.mode == PROJECTILE_DIRECTION &&
+            session.repeat_slot == 0, "projectile pick was not remembered");
+    press(AVM_BUTTON_B);
+    require(press(AVM_BUTTON_A) == INPUT_NONE && ui.mode == PROJECTILE_DIRECTION &&
+            ui.selection == 0, "A did not repeat the shot");
+    require(press(AVM_BUTTON_R) == INPUT_PROJECTILE_RIGHT, "repeated shot direction");
+
+    // Equipment repeats as before.
+    repeat_fixture();
+    game.inventory[2] = {DAGGER, 1};
+    session.repeat_slot = 2;
+    require(press(AVM_BUTTON_A) == INPUT_USE_INVENTORY && ui.selection == 2 && ui.use_target == NONE,
+            "equipment repeat");
+}
+
 int main()
 {
     using namespace rogue;
     check_dog_feeding_prompt();
+    check_menu_and_character_screen();
+    check_repeat_action();
     // The book modal is inspection-only until its selection frame has unwound.
     for(bool cancel : {false,true}) {
         start_new(71); std::memset(game.monsters,0,sizeof game.monsters); std::memset(game.inventory,0,sizeof game.inventory);
         game.inventory[0]={SPELLBOOK,BOOK_CONTROL}; game.known_spells=1|spell_bit(FROSTBIND)|spell_bit(CONFOUND);
-        ui={}; ui.mode=MENU; ui.selection=1;
+        ui={}; ui.mode=MENU; ui.selection=MENU_USE;
         const uint8_t confirm[]={0,AVM_BUTTON_A,0,AVM_BUTTON_D,0,AVM_BUTTON_D,0,AVM_BUTTON_U,0,AVM_BUTTON_A};
         const uint8_t dismiss[]={0,AVM_BUTTON_A,0,AVM_BUTTON_B};
         std::memcpy(avm_test_buttons,cancel ? dismiss : confirm,cancel ? sizeof dismiss : sizeof confirm);
@@ -168,7 +312,7 @@ int main()
         std::memset(game.monsters, 0, sizeof game.monsters);
         std::memset(game.inventory, 0, sizeof game.inventory);
         game.inventory[0] = {type, 2};
-        ui = {}; ui.mode = MENU; ui.selection = 1;
+        ui = {}; ui.mode = MENU; ui.selection = MENU_USE;
         avm_test_buttons[0] = 0; avm_test_buttons[1] = AVM_BUTTON_A;
         avm_test_button_count = 2; avm_test_button_index = 0;
         uint8_t turns = game.turns;
@@ -197,7 +341,7 @@ int main()
     }
     for(uint8_t type : {uint8_t(SCROLL_IDENTIFY), uint8_t(SCROLL_ENCHANT), uint8_t(SCROLL_REMOVE_CURSE)}) {
         start_new(0x4312); std::memset(game.inventory, 0, sizeof game.inventory);
-        game.inventory[0] = {type, 1}; ui = {}; ui.mode = MENU; ui.selection = 1;
+        game.inventory[0] = {type, 1}; ui = {}; ui.mode = MENU; ui.selection = MENU_USE;
         const uint8_t cancel_target[] = {0, AVM_BUTTON_A, 0, AVM_BUTTON_B};
         std::memcpy(avm_test_buttons, cancel_target, sizeof cancel_target);
         avm_test_button_count = sizeof cancel_target; avm_test_button_index = 0;
@@ -251,7 +395,7 @@ int main()
         game.inventory[0] = {WAND_DIGGING, 2};
         set_wand_modifier(game.inventory[0], static_cast<WandModifier>(modifier));
         ui.mode = MENU;
-        ui.selection = 1;
+        ui.selection = MENU_USE;
         ui.previous_buttons = 0;
         avm_test_buttons[0] = 0;
         avm_test_buttons[1] = AVM_BUTTON_A;
@@ -294,7 +438,7 @@ int main()
                 if(is_amulet(type)) game.amulet_slot = 0;
             }
             ui.mode = MENU;
-            ui.selection = 1;
+            ui.selection = MENU_USE;
             ui.previous_buttons = 0;
             bool target_scroll = type == SCROLL_IDENTIFY || type == SCROLL_ENCHANT ||
                                  type == SCROLL_REMOVE_CURSE;
@@ -451,12 +595,12 @@ int main()
     ui.selection=BLOOD_BOLT; unchanged=game; handle_input(AVM_BUTTON_A); handle_input(0); handle_input(AVM_BUTTON_B);
     require(ui.mode==PLAY && !std::memcmp(&unchanged,&game,sizeof game),"Blood Bolt cancellation paid HP/MP");
     start_new(71); std::memset(game.monsters,0,sizeof game.monsters);
-    ui={}; ui.mode=MENU; ui.selection=8; Game pet_ui_before=game;
+    ui={}; ui.mode=MENU; ui.selection=MENU_COMPANIONS; Game pet_ui_before=game;
     require(handle_input(AVM_BUTTON_A)==INPUT_NONE && ui.mode==COMPANIONS && ui.selection==NONE,"empty companions UI");
     handle_input(0); handle_input(AVM_BUTTON_B);
     require(ui.mode==PLAY && !std::memcmp(&pet_ui_before,&game,sizeof game),"empty companions cancellation costs turn");
     for(uint8_t i=12;i<16;++i) game.monsters[i]={{uint8_t(10+i),15},uint8_t(HOUND+i-12),14,255,{0,0},0};
-    ui={}; ui.mode=MENU; ui.selection=8; handle_input(AVM_BUTTON_A);
+    ui={}; ui.mode=MENU; ui.selection=MENU_COMPANIONS; handle_input(AVM_BUTTON_A);
     require(ui.mode==COMPANIONS && ui.selection==12,"companions first entry");
     handle_input(0); handle_input(AVM_BUTTON_D); require(ui.selection==13,"companions selection");
     handle_input(0); handle_input(AVM_BUTTON_A); pet_ui_before=game;

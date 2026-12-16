@@ -2,7 +2,7 @@
 
 Up to four creatures follow you, fight nearby enemies, and survive stairs and
 save/resume. They have no expiry, equipment, hunger, levels, or resurrection.
-Open **COMPANIONS** in the action menu to inspect their species, HP/max HP,
+Open **Companions** in the action menu to inspect their species, HP/max HP,
 summoned/tamed origin, and active conditions. Up/down selects a creature; A
 opens permanent dismissal confirmation, A confirms, and B cancels. Browsing and
 canceling are free. Dismissal costs one ordinary action and awards nothing.

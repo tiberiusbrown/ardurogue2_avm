@@ -281,8 +281,8 @@ void identify_item(uint8_t slot)
 
 // Numeric level-up work unwinds before status pagination can render.
 __attribute__((noinline)) static bool advance_level(uint16_t& total) {
-    uint16_t threshold = static_cast<uint16_t>(4 + game.level * 3);
-    if(game.level >= 50 || total < threshold) return false;
+    uint16_t threshold = level_xp(game.level);
+    if(game.level >= MAX_LEVEL || total < threshold) return false;
         total -= threshold;
         ++game.level;
         game.max_hp = static_cast<uint8_t>(game.max_hp + 3);

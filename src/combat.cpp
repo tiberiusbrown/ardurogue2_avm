@@ -871,8 +871,8 @@ void end_turn()
     int8_t sustenance = ring_bonus(RING_SUSTENANCE);
     bool hunger_tick = sustenance > 0 ? game.turns % 6 == 0 :
         sustenance < 0 ? game.turns % 3 != 2 : game.turns % 3 == 0;
-    if(hunger_tick && game.hunger)
-        --game.hunger;
+    if(hunger_tick && game.hunger && --game.hunger == STUDY_HUNGRY - 1)
+        status(F("You are hungry."));
     if(game.hunger == 0 && game.turns % 4 == 0) {
 #if defined(ARDUROGUE2_SIM)
         sim::DamageScope damage_source(sim::Cause::Starvation);

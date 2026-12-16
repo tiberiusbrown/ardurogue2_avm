@@ -61,12 +61,15 @@ def read_benchmarks(path):
                  (case.button != "A" or not (case.down or case.up))) or
                 (case.setup in ("play", "wait", "use", "drop", "wand", "pickup", "projectile", "feature", "feature_item", "spell", "spell_ray", "spell_target", "study") and
                  case.button in ("RIGHT", "A") and (not (case.down or case.up) or case.setup in ("use", "wand"))) or
-                (case.setup in ("book_open", "book_browse", "book_confirm") and case.button in ("A", "B", "DOWN", "UP"))
+                (case.setup in ("book_open", "book_browse", "book_confirm") and case.button in ("A", "B", "DOWN", "UP")) or
+                (case.setup, case.button) in (("menu", "B"), ("character", "A"))
                 for case in cases), "unsupported benchmark input preparation")
     return cases
 
 
 BENCHMARKS = read_benchmarks(Path(__file__).with_name("bench.cpp"))
+# Action menu rows reached with DOWN presses; mirrors MenuEntry in app_state.hpp.
+MENU_CAST, MENU_USE, MENU_THROW, MENU_DROP, MENU_CHARACTER = 1, 2, 3, 4, 5
 
 
 def source_contract(source_dir):
@@ -187,6 +190,8 @@ def make_commands(case, contract, folder, native=False, deadline_ms=10000):
         return [f"expr -- (unsigned int)({expr})" for expr in state_fields(case).values()]
 
     commands = [
+        # "avm run-for" does not install breakpoints that LLDB has deferred.
+        "settings set target.process.use-delayed-breakpoints false",
         "breakpoint set --name bench_select", "run",
         f"expr -- (unsigned int)(bench_case = {case.index})", "breakpoint disable 1",
         f"breakpoint set --name bench_{case.name}", run,
@@ -196,16 +201,19 @@ def make_commands(case, contract, folder, native=False, deadline_ms=10000):
     ]
     if case.setup in ("spell", "spell_ray", "spell_target"):
         commands += press("B")
-        for _ in range(7): commands += press("DOWN")
+        for _ in range(MENU_CAST): commands += press("DOWN")
         commands += press("A")
         if case.setup in ("spell_ray", "spell_target"): commands += press("A")
     if case.setup == "wait":
         commands += press("B")
     if case.setup in ("use", "drop", "wand", "browse", "projectile", "projectile_browse", "book_open", "book_browse", "book_confirm"):
         commands += press("B")
-        selection = 3 if case.setup in ("projectile", "projectile_browse") else 2 if case.setup == "drop" else 1
+        selection = MENU_THROW if case.setup in ("projectile", "projectile_browse") else MENU_DROP if case.setup == "drop" else MENU_USE
         for _ in range(selection):
             commands += press("DOWN")
+    if case.setup == "character":
+        commands += press("B")
+        for _ in range(MENU_CHARACTER): commands += press("DOWN")
     if case.setup in ("browse", "projectile_browse"):
         commands += ["breakpoint disable 3",
                      f"breakpoint set --file ui.cpp --line {contract['item_idle']}", "breakpoint list 4"]
@@ -270,9 +278,12 @@ def records_from(output):
 
 
 def validate_outcome(case, before, after, explored):
-    expected_turns = before["turns"] if case.setup in ("browse", "projectile_browse", "book_open", "book_browse", "book_confirm") else (before["turns"] + 1) % 256
+    expected_turns = before["turns"] if case.setup in ("browse", "projectile_browse", "book_open", "book_browse", "book_confirm", "menu", "character") else (before["turns"] + 1) % 256
     require(after["turns"] == expected_turns, "expected no game turn while browsing" if case.setup in ("browse", "projectile_browse")
             else "expected one completed game turn")
+    if case.setup in ("menu", "character"):
+        require(before == after, "opening a screen changed game state")
+        return
     require(after["valid"] and after["hp"], "turn unexpectedly ended the run")
     if case.name=="pets_summon":
         require(after["pet_type_14"]!=0 and after["mana"]==before["mana"]-10,"pet summon benchmark did not acquire/pay")

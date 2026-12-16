@@ -56,6 +56,11 @@ constexpr uint8_t DOG_ARMOR = 0;
 constexpr uint8_t DOG_HEALTH = 4;
 constexpr uint8_t DOG_XP = 3;
 constexpr uint8_t NONE = 0xff;
+// The A-button repeat is an inventory slot, REPEAT_SPELL | spell, or NONE.
+constexpr uint8_t REPEAT_SPELL = 0x80;
+static_assert(INVENTORY <= REPEAT_SPELL, "repeat slots and spells overlap");
+constexpr uint8_t MAX_LEVEL = 50;
+constexpr uint16_t level_xp(uint8_t level) { return static_cast<uint16_t>(4 + level * 3); }
 constexpr uint8_t SAVE_MAGIC = 0xa7;
 // Room descriptors are generation scratch, no longer part of the saved layout.
 constexpr uint8_t SAVE_VERSION = 33;
@@ -192,6 +197,7 @@ static_assert(SPELL_COUNT == 20 && SPELL_COUNT <= 32 && MAGIC_DART == 0 && CLEAN
               valid_spell_definitions(), "spell definitions/known mask disagree");
 // Hunger is 0..255; ordinary food consumption is at most one unit per turn.
 // Reading stops below 60. Reserve covers the whole study even with cursed sustenance.
+// The same threshold drives the hunger warning and the HUD's "Hungry".
 constexpr uint8_t STUDY_HUNGRY = 60, STUDY_FOOD_MARGIN = 12;
 constexpr uint8_t study_food_required(uint8_t spell, bool legacy = false) { return STUDY_HUNGRY + STUDY_FOOD_MARGIN + spell_study_turns(spell, legacy); }
 

@@ -38,6 +38,15 @@ void check_recovery() {
     require(game.hp == 19, "natural healing offset starvation");
     arena(); game.hp = 1; game.hunger = 0; game.turns = 255; end_turn();
     require(session.ended && !game.hp, "recovery resurrected starvation death");
+    // Crossing into hunger warns once; the HUD carries it from there.
+    arena(); game.hunger = STUDY_HUNGRY;
+    for(unsigned n = 0; n < 3; ++n) end_turn();
+    require(game.hunger == STUDY_HUNGRY - 1 && feature_status_text() == "You are hungry. ",
+        "missing hunger warning");
+    reset_feature_status();
+    for(unsigned n = 0; n < 9; ++n) end_turn();
+    require(game.hunger == STUDY_HUNGRY - 4 && feature_status_text().empty(),
+        "hunger warning repeated");
     // A lethal enemy response on a recovery boundary must also stay lethal.
     bool lethal = false;
     for(unsigned seed = 1; seed <= 128 && !lethal; ++seed) {

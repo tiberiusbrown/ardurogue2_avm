@@ -39,7 +39,8 @@ then reports the copied item through item-aware status formatting. Unequipped
 lights, drawing and cancelled actions never burn. Wait, search, blindness,
 paralysis and slow-player turns burn once, irrespective of monster turn cost.
 Inventory estimates are `uint16_t(fuel) * denominator`, formatted as
-`lantern ~ 900 t`; estimates are not exact countdowns. The HUD shows `LIGHT n`.
+`lantern ~ 900 t`; estimates are not exact countdowns. The Character screen shows
+`Light n`.
 
 Physical defense is the existing clamped armor rating applied to body rating +
 shield rating + protection rings. The absorption enchantment is

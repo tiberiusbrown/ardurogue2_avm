@@ -26,10 +26,11 @@ class TurnBenchmarks(unittest.TestCase):
         cases = turns.read_benchmarks(Path(__file__).with_name("bench.cpp"))
         self.assertEqual(cases, turns.BENCHMARKS)
         self.assertEqual([case.index for case in cases], list(range(len(cases))))
-        self.assertEqual(len(cases), 140)
+        self.assertEqual(len(cases), 142)
         self.assertEqual({c.name for c in cases[78:81]}, {'visibility_trap_hidden','visibility_trap_cursed','visibility_trap_blind'})
         self.assertEqual({c.name for c in cases[81:85]}, {'drink_sight','throw_sight','sight_expire_dense','sight_cursed_trap'})
         self.assertEqual({c.name for c in cases[85:87]}, {'natural_recovery','recovery_dense'})
+        self.assertEqual([c.name for c in cases[140:]], ['menu_open','character_screen'])
         self.assertEqual({c.name for c in cases[87:102]}, {
             'scroll_hold', 'scroll_traps', 'scroll_summon', 'scroll_mass_teleport',
             'scroll_fire', 'scroll_objects', 'drink_extra_healing', 'drink_vitality',
@@ -85,7 +86,7 @@ class TurnBenchmarks(unittest.TestCase):
                 before, measurement = commands.split("avm profile start", 1)
                 self.assertIn(f"breakpoint set --file ui.cpp --line {self.contract['item_idle']}", before)
                 self.assertNotIn("breakpoint enable 3", before)
-                self.assertEqual(before.count("avm button set DOWN\n"), 1 + case.down)
+                self.assertEqual(before.count("avm button set DOWN\n"), turns.MENU_USE + case.down)
                 self.assertEqual(before.count("avm button set UP\n"), case.up)
                 self.assertEqual(before.count("avm button set A\n"), int(case.button != "A"))
                 self.assertEqual(measurement.count("avm button set"), 1)

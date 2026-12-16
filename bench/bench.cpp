@@ -156,7 +156,9 @@ using namespace rogue;
     X(pets_magic, "Wisp casts beside three pets and twelve hostiles", wait, A, dense, NO_ITEM, 0, 0) \
     X(pets_traps, "Twelve traps with twelve hostiles and four pets", wait, A, dense, NO_ITEM, 0, 0) \
     X(pets_recovery, "Deny recovery to four fighting pets during clock wrap", wait, A, dense, NO_ITEM, 0, 0) \
-    X(pets_rest, "Four pets heal with twelve living distant hostiles", wait, A, dense, NO_ITEM, 0, 0)
+    X(pets_rest, "Four pets heal with twelve living distant hostiles", wait, A, dense, NO_ITEM, 0, 0) \
+    X(menu_open, "Open the action menu beside the dungeon", menu, B, dense, NO_ITEM, 0, 0) \
+    X(character_screen, "Open the character screen with many conditions", character, A, room, NO_ITEM, 0, 0)
 
 
 namespace {
@@ -652,6 +654,12 @@ void prepare(Case scenario, Terrain terrain, ItemType item)
         game.walls[(16 * MAP_W + 35) >> 3] |= static_cast<uint8_t>(1u << (35 & 7));
         break;
     case Case::pickup_food: add_ground(0, {33, 16}); break;
+    case Case::character_screen:
+        game.hunger = 30;
+        game.confused = game.slowed = game.weakened = game.haste = 4;
+        game.paralyzed = game.invisible = game.see_invisible = 4;
+        game.levitation = game.fire_resistance = 4;
+        break;
     default: break;
     }
     if(scenario == Case::awareness_1 || scenario == Case::awareness_3 ||
