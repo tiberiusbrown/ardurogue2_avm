@@ -194,8 +194,9 @@ __attribute__((noinline)) static void lightning_hit(uint8_t minimum,uint8_t spre
     (void)jump;
     uint8_t damage=minimum+roll(spread);
     SIM_EVENT(sim::EventKind::LightningDamage,hit,game.monsters[hit].type,damage<game.monsters[hit].hp ? damage : game.monsters[hit].hp,jump);
+    // Said first, so that a killing blow is reported too.
+    status(F("Lightning hits")); status(game.monsters[hit],'.');
     damage_monster(hit,damage,true);
-    if(game.monsters[hit].type) monster_status(game.monsters[hit],F("is struck!"));
 }
 __attribute__((noinline)) void lightning_ray(int8_t dx,int8_t dy,const LightningProfile PROGMEM* profile,uint16_t& hit_mask) {
     lightning_start(dx,dy,profile->range);
@@ -218,6 +219,7 @@ __attribute__((noinline)) static void fireburst(int8_t dx,int8_t dy) {
     RayResult ray=scan_ray(game.player,dx,dy,5);
     animate_ray(game.player,dx,dy,ray.steps);
     animate_fire_burst(ray.end);
+    status(F("A fireball bursts!"));
     if(friendly_slot(ray.monster)) SIM_EVENT(sim::EventKind::PetIntercept, ray.monster, game.monsters[ray.monster].type, 1, 0);
     fire_burst_damage(ray.end,true,1,3,4);
 }
@@ -255,8 +257,9 @@ __attribute__((noinline)) static void spell_ray(uint8_t spell, int8_t dx, int8_t
         switch(spell) {
         case MAGIC_DART: case PIERCING_BOLT: case BLOOD_BOLT:
             // The ordinary wand magic path has no monster resistance stat.
+            // Said first, so that a killing blow is reported too.
+            status(spell_name(spell)); status(F("hits")); status(game.monsters[hit], '.');
             damage_monster(hit, (spell == MAGIC_DART ? 2 : spell == BLOOD_BOLT ? 6 : 3) + roll(spell == BLOOD_BOLT ? 4 : 3), true);
-            if(game.monsters[hit].type) monster_status(game.monsters[hit], F("is struck!"));
             break;
         case SLUMBER: {
             uint8_t duration=3+roll(2);
@@ -338,7 +341,10 @@ __attribute__((noinline)) static void resolve_spell(uint8_t spell, int8_t dx, in
         if(summon_spell(spell)) create_prepared_pet(static_cast<uint8_t>(HOUND + spell - SUMMON_HOUND), PetSource::Spell);
         else if(spell == FIREBURST) fireburst(dx,dy);
         else if(spell == PHASE_STEP) phase_step(dx,dy);
-        else if(spell == CHAIN_LIGHTNING) { uint16_t hit_mask=0; lightning_ray(dx,dy,&LIGHTNING_SPELL,hit_mask); }
+        else if(spell == CHAIN_LIGHTNING) {
+            uint16_t hit_mask=0; lightning_ray(dx,dy,&LIGHTNING_SPELL,hit_mask);
+            if(!hit_mask) status(F("Nothing happens."));
+        }
         else if(spell_directional(spell)) spell_ray(spell,dx,dy);
         else switch(spell) {
         case BLINK: blink(); break; case SHOCKWAVE: shockwave(); break;

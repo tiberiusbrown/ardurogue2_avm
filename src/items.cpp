@@ -1013,6 +1013,7 @@ static void resolve_wand_ray(uint8_t type, Position end, uint8_t hit,
             else if(type == WAND_POLYMORPH) polymorph_monster(i);
             else {
                 set_monster_effect(target, MON_SLOWED, 15);
+                monster_status(target, F("is frozen!"));
                 damage_monster(i, static_cast<uint8_t>(8 + roll(8)), true);
                 if(target.type) monster_status(target, F("slows down!"));
             }
@@ -1031,12 +1032,13 @@ static void resolve_wand_ray(uint8_t type, Position end, uint8_t hit,
         teleport_monster(hit);
         break;
     case WAND_STRIKING:
+        monster_status(target, F("is struck!"));
         damage_monster(hit, static_cast<uint8_t>(
             powerful ? 24 + roll(24) : 12 + roll(12)), true);
-        if(target.type) monster_status(target, F("is struck!"));
         break;
     case WAND_ICE:
         set_monster_effect(target, MON_SLOWED, 15);
+        monster_status(target, F("is frozen!"));
         damage_monster(hit, static_cast<uint8_t>(8 + roll(8)), true);
         if(target.type) monster_status(target, F("slows down!"));
         break;

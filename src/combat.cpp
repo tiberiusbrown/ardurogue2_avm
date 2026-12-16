@@ -368,14 +368,17 @@ __attribute__((noinline)) static void fire_burst_monsters(Position center, bool 
 {
     for(uint8_t i = 0; i < MONSTERS; ++i) {
         Monster& target = game.monsters[i];
-        if(!target.type || target.type == DRAGON)
+        if(!target.type || !square_contains(center, target.pos, radius))
             continue;
-        if(!square_contains(center, target.pos, radius))
+        if(target.type == DRAGON) {
+            if(player_attack) monster_status(target, F("ignores the flames!"));
             continue;
+        }
 #if defined(ARDUROGUE2_SIM)
         if(player_attack) SIM_EVENT(sim::EventKind::PlayerAttack, i, target.type);
 #endif
         uint8_t damage = static_cast<uint8_t>(minimum + (spread ? roll(spread) : 0));
+        if(player_attack) monster_status(target, F("is burned!"));
         damage_monster(i, damage, player_attack);
     }
 }

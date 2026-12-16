@@ -991,6 +991,34 @@ static bool check_action_menu()
         !std::memcmp(&before, &game, sizeof game);
 }
 
+static bool check_spell_list()
+{
+    using namespace rogue;
+    start_new(0x4312);
+    game.known_spells = (static_cast<uint32_t>(1) << SPELL_COUNT) - 1;
+    ui = {}; ui.mode = SPELL_MENU;
+    for(uint8_t spell = 0; spell < SPELL_COUNT; ++spell) {
+        ui.selection = spell;
+        const std::string text = capture_screen(0);
+        // Every word of the selected spell's description appears, in at most
+        // three lines. The shim's characters are no narrower than the font's.
+        std::string words = spell_description(spell);
+        for(std::size_t start = 0; start < words.size();) {
+            std::size_t end = words.find(' ', start);
+            if(end == std::string::npos) end = words.size();
+            if(text.find("|" + words.substr(start, end - start) + "|") == std::string::npos) return false;
+            start = end + 1;
+        }
+        if(!screen_in_bounds || text.find(std::string(spell_name(spell)) + "|") == std::string::npos)
+            return false;
+        // One inverted row: the column left of the names is lit only there.
+        unsigned lit = 0;
+        for(int y = 9; y < 41; ++y) lit += (__avm_framebuffer[(y >> 3) * 128] >> (y & 7)) & 1;
+        if(lit != 8) return false;
+    }
+    return true;
+}
+
 static bool check_character_screen()
 {
     using namespace rogue;
@@ -1157,6 +1185,7 @@ static bool check_status_pane_restore()
 int main()
 {
     if(!check_action_menu()) { std::fprintf(stderr, "Action menu layout or dungeon pane failed\n"); return 1; }
+    if(!check_spell_list()) { std::fprintf(stderr, "Spell list, selection bar or description failed\n"); return 1; }
     if(!check_character_screen()) { std::fprintf(stderr, "Character screen contents or bounds failed\n"); return 1; }
     if(!check_hunger_hud()) { std::fprintf(stderr, "HUD hunger word failed\n"); return 1; }
     if(!check_high_score_screens()) { std::fprintf(stderr, "High score screens failed\n"); return 1; }

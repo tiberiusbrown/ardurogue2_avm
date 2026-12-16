@@ -130,9 +130,10 @@ versions under the existing no-migration policy.
 
 ## Controls
 
-Open the action menu with B and choose **Cast Spell**, the second entry. In the
+Open the action menu with B and choose **Cast Spell**, the third entry. In the
 dungeon, A casts the last spell again. The spell menu contains only learned spells;
-each shows its cost, with `!` for insufficient MP. A confirms; B cancels freely.
+each shows its cost, with `!` for insufficient MP, and the selected spell is
+described below the list. A confirms; B cancels freely.
 Directional spells request a cardinal direction. Exchange offers eligible visible
 monsters, highlights the selected tile and uses direction buttons to cycle them.
 B cancels without MP, turns or RNG use. Spells without a target resolve after

@@ -125,26 +125,26 @@ enum ItemType : uint8_t {
 };
 // Single source for IDs, costs, study, targeting, generation and flash text.
 #define SPELL_DEFINITIONS(X) \
-    X(MAGIC_DART, "Magic Dart", 2, 0, 40, Direction, None, 0, "Range 5. First hit takes 2-4 magic damage.") \
-    X(FROSTBIND, "Frostbind", 2, 0, 40, Direction, Basic, 3, "Range 5. Slow the first hit for 4-6 turns.") \
-    X(REPULSION, "Repulsion", 2, 0, 40, Direction, Basic, 3, "Range 5. Push the first hit 1-2 tiles.") \
-    X(CONFOUND, "Confound", 3, 0, 40, Direction, Basic, 3, "Range 5. Confuse the first hit for 4-6 turns.") \
-    X(SENSE_TRAPS, "Sense Traps", 2, 0, 40, Self, Basic, 3, "Reveal traps within radius 4; leave them active.") \
-    X(BLINK, "Blink", 4, 0, 60, Self, Intermediate, 3, "Random teleport within radius 3, through walls.") \
-    X(SHOCKWAVE, "Shockwave", 4, 0, 60, Self, Intermediate, 3, "Push adjacent monsters outward 2-3 tiles.") \
-    X(PIERCING_BOLT, "Piercing Bolt", 3, 0, 40, Direction, Intermediate, 3, "Range 5. First two hits take 3-5 damage each.") \
-    X(BANISH, "Banish", 4, 0, 60, Direction, Intermediate, 3, "Range 5. Teleport the first hit elsewhere.") \
-    X(EXCHANGE, "Exchange", 4, 0, 60, Monster, Advanced, 3, "Swap with a visible monster within radius 3.") \
-    X(CLEANSE, "Cleanse", 4, 0, 60, Self, Intermediate, 3, "Remove blindness, confusion or slowing; one only.") \
-    X(FIREBURST, "Fireburst", 4, 0, 60, Direction, Advanced, 1, "Range 5. Radius 1 burst, 3-6 fire damage; can burn you.") \
-    X(PHASE_STEP, "Phase Step", 4, 0, 60, Direction, Intermediate, 2, "Teleport 3, else 2 tiles. Cross foes, never walls; landing traps activate.") \
-    X(CHAIN_LIGHTNING, "Chain Lightning", 4, 0, 60, Direction, Advanced, 1, "Range 5. 3-5 magic damage; one visible nearby arc for 3-4.") \
-    X(SLUMBER, "Slumber", 4, 0, 60, Direction, Intermediate, 2, "Range 4. Stun first hit for 3-4 enemy turns.") \
-    X(BLOOD_BOLT, "Blood Bolt", 2, 3, 60, Direction, Intermediate, 2, "Costs 2 MP AND 3 HP, even on a miss. Can kill you. Range 5, 6-9 damage.") \
-    X(SUMMON_HOUND, "Summon Hound", 7, 0, 60, Self, Intermediate, 2, "Summon a persistent fast hound. One per species, four pets total.") \
-    X(SUMMON_SPIDER, "Summon Spider", 8, 0, 60, Self, Intermediate, 2, "Summon a persistent spider with slowing and weakening bites.") \
-    X(SUMMON_WISP, "Summon Wisp", 10, 0, 60, Self, Advanced, 1, "Summon a fragile wisp. Magic attacks within three tiles.") \
-    X(SUMMON_GOLEM, "Summon Golem", 12, 0, 60, Self, Advanced, 1, "Summon a slow armored golem. Sometimes briefly stuns foes.")
+    X(MAGIC_DART, "Magic Dart", 2, 0, 40, Direction, None, 0, "Deals 2-4 damage to the first monster within 5 tiles.") \
+    X(FROSTBIND, "Frostbind", 2, 0, 40, Direction, Basic, 3, "Slows the first monster within 5 tiles for 4-6 turns.") \
+    X(REPULSION, "Repulsion", 2, 0, 40, Direction, Basic, 3, "Pushes the first monster within 5 tiles back by 1 or 2 tiles.") \
+    X(CONFOUND, "Confound", 3, 0, 40, Direction, Basic, 3, "Confuses the first monster within 5 tiles for 4-6 turns.") \
+    X(SENSE_TRAPS, "Sense Traps", 2, 0, 40, Self, Basic, 3, "Reveals hidden traps within 4 tiles, but does not disarm them.") \
+    X(BLINK, "Blink", 4, 0, 60, Self, Intermediate, 3, "Teleports you to a random spot within 3 tiles, even through walls.") \
+    X(SHOCKWAVE, "Shockwave", 4, 0, 60, Self, Intermediate, 3, "Pushes every adjacent monster back by 2 or 3 tiles.") \
+    X(PIERCING_BOLT, "Piercing Bolt", 3, 0, 40, Direction, Intermediate, 3, "Deals 3-5 damage to each of the first two monsters within 5 tiles.") \
+    X(BANISH, "Banish", 4, 0, 60, Direction, Intermediate, 3, "Teleports the first monster within 5 tiles to another part of the floor.") \
+    X(EXCHANGE, "Exchange", 4, 0, 60, Monster, Advanced, 3, "Swaps your place with a monster that you can see within 3 tiles.") \
+    X(CLEANSE, "Cleanse", 4, 0, 60, Self, Intermediate, 3, "Cures blindness, confusion or slowness, one at a time.") \
+    X(FIREBURST, "Fireburst", 4, 0, 60, Direction, Advanced, 1, "Deals 3-6 fire damage in a burst up to 5 tiles away. It can burn you.") \
+    X(PHASE_STEP, "Phase Step", 4, 0, 60, Direction, Intermediate, 2, "Jumps you 3 tiles ahead, or 2 if need be. Passes monsters, but not walls.") \
+    X(CHAIN_LIGHTNING, "Chain Lightning", 4, 0, 60, Direction, Advanced, 1, "Deals 3-5 damage to the first monster within 5 tiles, then 3-4 to another.") \
+    X(SLUMBER, "Slumber", 4, 0, 60, Direction, Intermediate, 2, "Puts the first monster within 4 tiles to sleep for 3-4 turns.") \
+    X(BLOOD_BOLT, "Blood Bolt", 2, 3, 60, Direction, Intermediate, 2, "Deals 6-9 damage to the first monster within 5 tiles. Costs 3 HP and can kill you.") \
+    X(SUMMON_HOUND, "Summon Hound", 7, 0, 60, Self, Intermediate, 2, "Summons a swift hound to follow you.") \
+    X(SUMMON_SPIDER, "Summon Spider", 8, 0, 60, Self, Intermediate, 2, "Summons a spider to follow you. Its bite slows and weakens.") \
+    X(SUMMON_WISP, "Summon Wisp", 10, 0, 60, Self, Advanced, 1, "Summons a frail wisp to follow you. It attacks from up to 3 tiles away.") \
+    X(SUMMON_GOLEM, "Summon Golem", 12, 0, 60, Self, Advanced, 1, "Summons a slow, armored golem to follow you. It sometimes stuns.")
 enum class SpellTarget : uint8_t { Self, Direction, Monster };
 enum class SpellCategory : uint8_t { None, Basic, Intermediate, Advanced };
 enum Spell : uint8_t {

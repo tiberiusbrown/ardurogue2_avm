@@ -5,8 +5,11 @@
 #include "world.hpp"
 #include <cstring>
 #include <initializer_list>
+#include <string>
 using namespace rogue;
 extern void require(bool,const char*);
+extern const std::string& feature_status_text();
+extern void reset_feature_status();
 namespace {
 void arena(uint16_t seed=71) {
     game={}; session={NONE,DEATH,false};
@@ -182,4 +185,19 @@ void lightning_wands() {
     arena(); wand(); Game before=game; require(!use_wand(0,0,0) && !std::memcmp(&before,&game,sizeof game),"lightning invalid direction spent charge");
 }
 }
-void check_magic_expansion() { metadata_and_learning(); fireburst(); phase(); lightning(); slumber_and_blood(); lightning_wands(); }
+void hit_messages() {
+    // A killing blow still says what struck before saying it died.
+    const struct { uint8_t spell; const char* message; } cases[]={
+        {MAGIC_DART,"Magic Dart hits"}, {PIERCING_BOLT,"Piercing Bolt hits"}, {BLOOD_BOLT,"Blood Bolt hits"},
+        {CHAIN_LIGHTNING,"Lightning hits"}, {FIREBURST,"is burned!"}};
+    for(const auto& test:cases) {
+        arena(); monster(0,{23,15},1); reset_feature_status();
+        require(cast_spell(test.spell,1,0) && !game.monsters[0].type,"killing spell did not kill");
+        const std::string& text=feature_status_text();
+        const std::size_t hit=text.find(test.message), defeat=text.find("You defeat");
+        require(hit!=std::string::npos && defeat!=std::string::npos && hit<defeat,"killing spell did not report its hit");
+    }
+    arena(); reset_feature_status();
+    require(cast_spell(CHAIN_LIGHTNING,1,0) && feature_status_text().find("Nothing happens.")!=std::string::npos,"empty cast was silent");
+}
+void check_magic_expansion() { hit_messages(); metadata_and_learning(); fireburst(); phase(); lightning(); slumber_and_blood(); lightning_wands(); }

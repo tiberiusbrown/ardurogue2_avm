@@ -673,7 +673,7 @@ __attribute__((noinline)) void render_play()
 __attribute__((noinline)) void render_study()
 {
     status_clear();
-    avm_draw_text_P(67, 30, F("STUDYING"));
+    avm_draw_text_P(67, 30, F("Studying"));
     avm_draw_text_P(67, 38, spell_name(session.study_spell));
     uint8_t duration = spell_study_turns(session.study_spell);
     avm_draw_filled_rect_white(68, 42, 56, 6);
@@ -683,7 +683,7 @@ __attribute__((noinline)) void render_study()
     // Four distinct rune phases, including turns without a bar-pixel change.
     uint8_t phase = session.study_progress & 3;
     avm_draw_filled_rect_white(114 + (phase & 1) * 5, 51 + (phase >> 1) * 5, 3, 3);
-    avm_draw_text_P(67, 63, F("B: CANCEL"));
+    avm_draw_text_P(67, 63, F("B: Cancel"));
 }
 
 __attribute__((noinline)) void update_generation_render(uint8_t percent)
@@ -744,11 +744,6 @@ void end_generation_render()
     ui.dirty = true;
 }
 
-static const uint8_t AVM_PROGMEM yesno_buttons[] = {
-    7, 7,
-    0x1c, 0x3e, 0x43, 0x75, 0x43, 0x3e, 0x1c, // A
-    0x1c, 0x3e, 0x41, 0x55, 0x6b, 0x3e, 0x1c, // B
-};
 
 // Title and end-screen art. The end-screen frames follow RunResult.
 static const uint8_t PROGMEM torch_art[] = {
@@ -782,6 +777,12 @@ static uint8_t draw_heading(int16_t y, const char AVM_PROGMEM* text)
     avm_set_text_font(AVM_FONT_BR5D);
     return x;
 }
+
+static const uint8_t AVM_PROGMEM yesno_buttons[] = {
+    7, 7,
+    0x1c, 0x3e, 0x43, 0x75, 0x43, 0x3e, 0x1c, // A
+    0x1c, 0x3e, 0x41, 0x55, 0x6b, 0x3e, 0x1c, // B
+};
 
 static void draw_button(uint8_t x, uint8_t y, uint8_t button, const char AVM_PROGMEM* label)
 {
@@ -1037,43 +1038,101 @@ __attribute__((noinline)) void render_spellbook(uint8_t book, const SpellbookVie
     }
 }
 
+static const uint8_t AVM_PROGMEM dpad_art[] = {
+    17, 17,
+    0xc0, 0xe0, 0xe0, 0x60, 0x20, 0xfe, 0xef, 0xe7, 0x63, 0xe7, 0xef, 0xfe, 0x20, 0x60, 0xe0, 0xe0, 0xc0,
+    0x07, 0x0f, 0x0e, 0x0c, 0x08, 0xff, 0xef, 0xce, 0x8c, 0xce, 0xef, 0xff, 0x08, 0x0c, 0x0e, 0x0f, 0x07,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01, 0x01, 0x01, 0x01, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+};
+
+// Centered heading and rule over a prompt in the status pane.
+static void draw_pane_title(const char AVM_PROGMEM* title)
+{
+    avm_draw_text_P(97 - avm_text_width_P(title) / 2, 30, title);
+    avm_draw_filled_rect_white(66, 32, 62, 1);
+}
+
+// The question, with the pad that answers it on the right.
+static void draw_dpad_question(const char AVM_PROGMEM* what)
+{
+    avm_draw_text_P(69, 42, F("Which"));
+    avm_draw_text_P(69, 49, what);
+    avm_draw_sprite_overwrite(108, 36, dpad_art, 0);
+}
+
 __attribute__((noinline)) static void render_direction_prompt()
 {
     render_play();
     status_clear();
-    avm_draw_text(66, 30, ui.mode == CLOSE_DIRECTION ? F("Close which?") : ui.mode == WAND_DIRECTION
-        ? F("Use wand?") : ui.mode == SPELL_DIRECTION ? F("Cast spell?") : F("Throw/Shoot?"));
-    if(ui.mode == SPELL_DIRECTION && spell_hp_cost(ui.selection))
-        avm_draw_text(66, 35, F("Costs 3 HP!"));
-    avm_draw_text(66, 42, F("D-pad:"));
-    avm_draw_text(66, 49, F("Direction"));
-    avm_draw_text(66, 63, F("B: Back"));
+    draw_pane_title(ui.mode == CLOSE_DIRECTION ? F("Close Door") : ui.mode == WAND_DIRECTION
+        ? F("Use Wand") : ui.mode == SPELL_DIRECTION ? spell_name(ui.selection) : F("Throw/Shoot"));
+    draw_dpad_question(F("direction?"));
+    draw_button(72, 57, 1, F("Back"));
 }
+
+// Word-wraps a flash string across the screen, seven pixels to a line.
+static void draw_wrapped(uint8_t y, const char AVM_PROGMEM* text)
+{
+    uint8_t x = 1;
+    char word[16];
+    while(*text) {
+        uint8_t n = 0;
+        while(*text && *text != ' ' && n < sizeof word - 1) word[n++] = *text++;
+        while(*text == ' ') ++text;
+        word[n] = 0;
+        const uint8_t width = static_cast<uint8_t>(avm_draw_text(128, y, word).x - 128); // Measure offscreen.
+        if(x > 1 && x + width > 128) {
+            x = 1;
+            y = static_cast<uint8_t>(y + 7);
+        }
+        x = static_cast<uint8_t>(avm_draw_text(x, y, word).x + 3);
+    }
+}
+
+constexpr uint8_t SPELL_ROWS = 4;
 
 __attribute__((noinline)) static void render_spells()
 {
-    avm_draw_textf_P(1, 7, F("CAST SPELL MP%u/%u"), game.mana, player_max_mana());
-    uint8_t selected_row = 0;
-    for(uint8_t i = 0; i < ui.selection; ++i) if(game.known_spells & spell_bit(i)) ++selected_row;
-    uint8_t top = selected_row < 7 ? 0 : selected_row - 6, row = 0;
+    avm_draw_text_P(1, 6, F("Cast Spell"));
+    avm_draw_textf_P(94, 6, F("MP %u/%u"), game.mana, player_max_mana());
+    avm_draw_filled_rect_white(0, 7, 128, 1);
+    uint8_t known = 0, selected_row = 0;
+    for(uint8_t i = 0; i < SPELL_COUNT; ++i) {
+        if(!(game.known_spells & spell_bit(i))) continue;
+        if(i < ui.selection) ++selected_row;
+        ++known;
+    }
+    const uint8_t top = selected_row < SPELL_ROWS ? 0 : selected_row - (SPELL_ROWS - 1);
+    uint8_t row = 0, y = 15;
     for(uint8_t spell = 0; spell < SPELL_COUNT; ++spell) {
         if(!(game.known_spells & spell_bit(spell))) continue;
         if(row++ < top) continue;
-        if(row > top + 7) break;
-        int16_t y = 17 + 7 * (row - top - 1);
-        if(spell == ui.selection) avm_draw_text_P(1, y, F(">"));
-        avm_draw_text_P(9, y, spell_name(spell));
-        avm_draw_textf_P(106, y, game.mana < spell_cost(spell) ? F("%u!") : F("%u"), spell_cost(spell));
+        if(row > top + SPELL_ROWS) break;
+        if(spell == ui.selection) {
+            avm_draw_filled_rect_white(0, y - 6, 125, 8);
+            avm_set_text_mode(AVM_TEXT_BLACK_TRANSPARENT);
+        }
+        avm_draw_text_P(3, y, spell_name(spell));
+        avm_draw_textf_P(100, y, F("%u MP"), spell_cost(spell));
+        if(game.mana < spell_cost(spell)) avm_draw_text_P(120, y, F("!"));
+        avm_set_text_mode(AVM_TEXT_OVERWRITE);
+        y = static_cast<uint8_t>(y + 8);
     }
+    if(known > SPELL_ROWS) // Scroll position.
+        avm_draw_filled_rect_white(126, static_cast<uint8_t>(9 + 32 * top / known), 2,
+                                   32 * SPELL_ROWS / known);
+    avm_draw_filled_rect_white(0, 42, 128, 1);
+    draw_wrapped(49, spell_description(ui.selection)); // Three lines at most.
 }
+
 __attribute__((noinline)) static void render_spell_target()
 {
     render_play(); status_clear();
-    bool taming = ui.mode == TAMING_TARGET;
-    avm_draw_text_P(67, 30, taming ? F("TAMING") : F("EXCHANGE"));
-    avm_draw_text_P(67, 39, F("D-pad: target"));
-    avm_draw_text_P(67, 49, taming ? F("A: READ") : F("A: CAST"));
-    avm_draw_text_P(67, 63, F("B: BACK"));
+    const bool taming = ui.mode == TAMING_TARGET;
+    draw_pane_title(taming ? F("Taming") : F("Exchange"));
+    draw_dpad_question(F("target?"));
+    draw_button(68, 57, 0, taming ? F("Read") : F("Cast"));
+    draw_button(100, 57, 1, F("Back"));
     if(taming ? taming_target(ui.use_target) : exchange_target(ui.use_target)) {
         const Position pos = game.monsters[ui.use_target].pos;
         avm_draw_filled_rect_white((int16_t(pos.x) - game.player.x + 6) * 5,
