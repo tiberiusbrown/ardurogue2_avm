@@ -179,11 +179,11 @@ void check_floor_generation_snapshots()
     // Hash fields individually: the saved layout and native tail padding may
     // change without changing generated terrain, occupants, or RNG behavior.
     const uint16_t seeds[] = {0, 0x1234, 0x4312, 0xffff};
-    // Scheduled dogs replace one encounter on eligible floors 0-3. With dogs
-    // disabled, these samples match the pre-dog generator exactly.
+    // Scheduled dogs replace one encounter on eligible floors 0-3. Hiding doors
+    // changes only those doors and their wall tiles.
     const uint32_t expected[4][2] = {
-        {0x901b445cu, 0xfc622303u}, {0x795ba468u, 0xb10aa5eeu},
-        {0x04f7eb94u, 0x53b356efu}, {0x360b2b44u, 0xb7b31278u}
+        {0xf51784f8u, 0xab0af706u}, {0xd2af0570u, 0xfeafd3d2u},
+        {0x497c9a8cu, 0xdc873aceu}, {0x00144d89u, 0x0d5599ebu}
     };
     bool matched = true;
     for(unsigned sample = 0; sample < 4; ++sample)
@@ -713,6 +713,81 @@ void check_active_doors()
     make_floor();
     for(uint8_t i = 0; i < game.door_count; ++i)
         require(!door_open(i), "door state survived floor generation");
+}
+
+void check_hidden_and_closing_doors()
+{
+    // Open floor around one door that starts hidden.
+    start_new(0x1234);
+    std::memset(game.walls, 0, sizeof game.walls);
+    std::memset(game.monsters, 0, sizeof game.monsters);
+    std::memset(game.ground, 0, sizeof game.ground);
+    std::memset(game.features, 0, sizeof game.features);
+    std::memset(game.inventory, 0, sizeof game.inventory);
+    game.hp = game.max_hp = 100;
+    game.hunger = 255;
+    game.door_count = 1;
+    const uint16_t tile = 10 * MAP_W + 12;
+    auto hide = [&] {
+        game.doors[0] = {{12, 10 | DOOR_HIDDEN}};
+        game.walls[tile >> 3] |= static_cast<uint8_t>(1u << (tile & 7));
+    };
+    hide();
+    require(door_hidden(0) && door_position(0) == Position{12, 10} && blocked(12, 10) &&
+            door_at({12, 10}) == NONE, "hidden door is not a plain wall");
+
+    game.player = {10, 10};
+    status_text.clear();
+    wait_search();
+    require(door_hidden(0) && status_text.find("hidden door") == std::string::npos,
+            "search reached two tiles away");
+    game.player = {11, 11};
+    game.paralyzed = 3;
+    wait_search();
+    require(door_hidden(0), "a paralyzed player searched");
+    game.paralyzed = 0;
+    status_text.clear();
+    wait_search();
+    require(!door_hidden(0) && !door_open(0) && !wall_at(12, 10) && door_at({12, 10}) == 0 &&
+            status_text.find("You find a hidden door!") != std::string::npos,
+            "a diagonal search missed the hidden door");
+
+    // Open it by walking into it, then close it again.
+    game.player = {11, 10};
+    move_player(1, 0);
+    require(door_open(0) && open_door_beside(1) && !open_door_beside(3), "open door direction");
+    uint8_t turns = game.turns;
+    status_text.clear();
+    game.ground[0] = {{12, 10}, {FOOD, 1}};
+    close_door_toward(1);
+    game.ground[0] = {};
+    game.monsters[0] = {{12, 10}, BAT, 5, 0, {0, 0}, 0};
+    close_door_toward(1);
+    game.monsters[0] = {};
+    require(door_open(0) && game.turns == turns &&
+            status_text.find("Something is in the doorway.") != std::string::npos,
+            "closed a blocked door");
+    status_text.clear();
+    close_door_toward(3);
+    require(game.turns == turns && status_text.find("no open door") != std::string::npos,
+            "closing empty floor took a turn");
+    status_text.clear();
+    close_door_toward(1);
+    require(!door_open(0) && blocked(12, 10) && game.turns == uint8_t(turns + 1) &&
+            status_text.find("You close the door.") != std::string::npos, "door did not close");
+    close_door_toward(1);
+    require(game.turns == uint8_t(turns + 1), "closing a closed door took a turn");
+
+    // Mapping reveals a hidden door; digging through it leaves it open.
+    hide();
+    game.inventory[0] = {SCROLL_MAPPING, 1};
+    use_inventory(0, NONE);
+    require(!door_hidden(0) && !door_open(0) && !wall_at(12, 10), "mapping left a door hidden");
+    hide();
+    game.inventory[0] = {WAND_DIGGING, 5};
+    game.player = {11, 10};
+    use_wand(0, 1, 0);
+    require(!door_hidden(0) && door_open(0) && !wall_at(12, 10), "digging left a door behind");
 }
 
 void check_rogue_progression()
@@ -2892,6 +2967,7 @@ int main(int argc, char** argv)
     check_wall_faces();
     check_exploration_resolution();
     check_active_doors();
+    check_hidden_and_closing_doors();
 
     // Find an unoccupied floor tile and leave an item on it.
     bool found = false;

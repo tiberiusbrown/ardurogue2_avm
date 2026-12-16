@@ -5,6 +5,7 @@
 #include "game.hpp"
 #include "persistence.hpp"
 #include "render.hpp"
+#include "status.hpp"
 #include "ui.hpp"
 #if defined(ARDUROGUE2_BENCH)
 #include "../bench/bench.hpp"
@@ -39,6 +40,7 @@ extern "C" int main()
             InputAction input = resolve_move_input(handle_input(buttons));
             if(input == INPUT_DROP || input == INPUT_DISCARD) drop_inventory(ui.selection, input == INPUT_DISCARD);
             if(input == INPUT_WAIT_SEARCH) wait_search();
+            if(input == INPUT_CLOSE_DOOR) close_door_toward(ui.selection);
             if(input == INPUT_WAIT) end_turn();
             if(input == INPUT_DISMISS_PET) dismiss_pet(ui.use_target);
             if(input == INPUT_STUDY_TURN) { status_clear(); advance_study(); }
@@ -88,6 +90,8 @@ extern "C" int main()
             ui.dirty = true;
         }
         if(session.ended) {
+            // Said here so that it follows everything else the turn reported.
+            if(run_result(session.end_cause) == DEATH) status(F("You die..."));
             save_finished_game();
             ui.has_save = false;
             ui.mode = END_PENDING; // Keep the final play frame until the next press.

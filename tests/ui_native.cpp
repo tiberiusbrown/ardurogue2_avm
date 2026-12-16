@@ -5,6 +5,7 @@
 #include "game.hpp"
 #include "inventory_view.hpp"
 #include "render.hpp"
+#include "world.hpp"
 #include "ui.hpp"
 
 #include <cstdio>
@@ -86,6 +87,7 @@ static rogue::InputAction dispatch_input(uint8_t buttons)
     if(input == INPUT_DROP || input == INPUT_DISCARD) drop_inventory(ui.selection, input == INPUT_DISCARD);
     if(input == INPUT_WAIT_SEARCH) wait_search();
     if(input == INPUT_WAIT) end_turn();
+    if(input == INPUT_CLOSE_DOOR) close_door_toward(ui.selection);
     if(input == INPUT_DISMISS_PET) dismiss_pet(ui.use_target);
     if(input == INPUT_USE_INVENTORY) use_inventory(ui.selection, ui.use_target);
     if(session.object_detection) { session.object_detection=false; ui.mode=OBJECT_MAP; }
@@ -103,6 +105,41 @@ static rogue::InputAction dispatch_input(uint8_t buttons)
             ui.mode = WAND_DIRECTION;
     }
     return input;
+}
+
+// One adjacent open door closes at once; with two, a direction is asked for.
+static void check_close_door_flow()
+{
+    using namespace rogue;
+    auto setup = [](uint8_t doors) {
+        start_new(71);
+        std::memset(game.walls, 0, sizeof game.walls);
+        std::memset(game.monsters, 0, sizeof game.monsters);
+        std::memset(game.ground, 0, sizeof game.ground);
+        std::memset(game.features, 0, sizeof game.features);
+        game.player = {20, 15}; game.hp = game.max_hp = 100; game.hunger = 255;
+        game.doors[0] = {{21, 15 | DOOR_OPEN}};
+        game.doors[1] = {{20, 14 | DOOR_OPEN}};
+        game.door_count = doors;
+        ui = {}; ui.mode = PLAY;
+    };
+    setup(0);
+    require(begin_close_door() == INPUT_NONE && ui.mode == PLAY, "closed a door that is not there");
+    setup(1);
+    require(begin_close_door() == INPUT_CLOSE_DOOR && ui.selection == 1 && ui.mode == PLAY,
+            "one open door still asked for a direction");
+    setup(2);
+    require(begin_close_door() == INPUT_NONE && ui.mode == CLOSE_DIRECTION,
+            "two open doors did not ask for a direction");
+    require(dispatch_input(AVM_BUTTON_B) == INPUT_NONE && ui.mode == PLAY &&
+            door_open(0) && door_open(1), "B did not cancel closing");
+    setup(2);
+    begin_close_door();
+    require(dispatch_input(AVM_BUTTON_U) == INPUT_CLOSE_DOOR && ui.mode == PLAY &&
+            door_open(0) && !door_open(1), "direction closed the wrong door");
+    setup(1);
+    game.paralyzed = 3;
+    require(begin_close_door() == INPUT_WAIT && door_open(0), "a paralyzed player closed a door");
 }
 
 // Bumping a dog asks a yes/no question after the move frame: B declines with no
@@ -169,7 +206,12 @@ static void open_menu_row(uint8_t row)
     using namespace rogue;
     require(press(AVM_BUTTON_B) == INPUT_NONE && ui.mode == MENU && ui.selection == MENU_WAIT,
             "B did not open the menu at its first row");
-    for(uint8_t i = 0; i < row; ++i) press(AVM_BUTTON_D);
+    uint8_t first = 0;
+    if(menu_game_page(row)) {
+        press(AVM_BUTTON_R);
+        first = MENU_ACTIONS;
+    }
+    for(uint8_t i = first; i < row; ++i) press(AVM_BUTTON_D);
     require(ui.selection == row, "menu navigation missed a row");
 }
 
@@ -191,6 +233,25 @@ static void check_menu_and_character_screen()
     press(AVM_BUTTON_D);
     require(ui.selection == MENU_ABANDON, "menu ran past its last row");
     press(AVM_BUTTON_B);
+    // Each page keeps to its own rows; left or right turns to the other's top.
+    open_menu_row(MENU_CLOSE_DOOR);
+    press(AVM_BUTTON_D);
+    require(ui.selection == MENU_CLOSE_DOOR, "actions page ran into the game page");
+    press(AVM_BUTTON_L);
+    require(ui.selection == MENU_CHARACTER, "left did not turn to the game page");
+    press(AVM_BUTTON_U);
+    require(ui.selection == MENU_CHARACTER, "game page ran into the actions page");
+    press(AVM_BUTTON_D);
+    press(AVM_BUTTON_R);
+    require(ui.selection == MENU_WAIT, "right did not turn back to the actions page");
+    press(AVM_BUTTON_B);
+    {
+        Game before = game;
+        open_menu_row(MENU_CLOSE_DOOR);
+        require(press(AVM_BUTTON_A) == INPUT_NONE && ui.mode == PLAY &&
+                !std::memcmp(&before, &game, sizeof game),
+                "Close Door with no open door did not just report it");
+    }
     for(uint8_t dismiss : {uint8_t(AVM_BUTTON_A), uint8_t(AVM_BUTTON_B)}) {
         open_menu_row(MENU_CHARACTER);
         Game before = game;
@@ -284,6 +345,7 @@ int main()
 {
     using namespace rogue;
     check_dog_feeding_prompt();
+    check_close_door_flow();
     check_menu_and_character_screen();
     check_repeat_action();
     // The book modal is inspection-only until its selection frame has unwound.

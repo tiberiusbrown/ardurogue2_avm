@@ -42,6 +42,8 @@ def main():
     idle_line = next(i for i, line in enumerate((root / 'src/main.cpp').read_text().splitlines(), 1)
                      if 'avm_idle();' in line)
     commands = [
+        # Otherwise run-for can pass the make_floor breakpoint without stopping.
+        'settings set target.process.use-delayed-breakpoints false',
         f'breakpoint set --file main.cpp --line {idle_line}', 'run',
         'breakpoint disable 1', 'breakpoint set --name rogue::make_floor',
         'avm button set A', 'avm run-for 1s',
@@ -88,14 +90,19 @@ def main():
     (folder / 'lldb.txt').write_text(result.stdout + result.stderr)
     if result.returncode:
         raise RuntimeError(result.stderr or result.stdout)
+    records = [json.loads(line) for line in result.stdout.splitlines() if line.startswith('{') and line.endswith('}')]
+    stops = [record['reason'] for record in records if 'reason' in record]
+    if not stops or stops[0] != 'breakpoint':
+        raise RuntimeError(f'make_floor was not reached; see {folder}')
     expected = native.read_bytes()
     actual = b''.join((folder / (field + '.bin')).read_bytes() for field in fields)
     if (folder / 'random_state.bin').read_bytes() != b'\xad\x51':
         raise RuntimeError('production generation consumed gameplay randomness')
+    if len(actual) != len(expected):
+        raise RuntimeError(f'AVM state is {len(actual)} bytes, native {len(expected)}; see {folder}')
     if actual != expected:
-        offset = next(i for i, pair in enumerate(zip(expected, actual)) if pair[0] != pair[1]) if len(expected) == len(actual) else -1
+        offset = next(i for i, pair in enumerate(zip(expected, actual)) if pair[0] != pair[1])
         raise RuntimeError(f'AVM/native generation mismatch at byte {offset}; see {folder}')
-    records = [json.loads(line) for line in result.stdout.splitlines() if line.startswith('{') and line.endswith('}')]
     times = [record for record in records if 'seconds_since_reset' in record]
     if len(times) < (3 if args.check_loading else 2):
         raise RuntimeError('missing generation timing boundaries')

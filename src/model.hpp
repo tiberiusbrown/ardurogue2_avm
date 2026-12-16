@@ -391,7 +391,9 @@ static_assert(alignof(Position) == 1, "position alignment changed");
 static_assert(offsetof(Position, x) == 0 && offsetof(Position, y) == 1,
               "position byte order changed");
 
-// Map y uses only five bits; its high bit records an open door.
+// Map y uses only five bits. The high bit of a door's y records that it is open,
+// and the next that it is hidden: a plain wall until something reveals it.
+constexpr uint8_t DOOR_OPEN = 0x80, DOOR_HIDDEN = 0x40;
 struct Door { Position pos; };
 constexpr uint8_t MAP_FEATURES = 12;
 constexpr uint8_t MAP_FEATURE_HIDDEN = 0x01;

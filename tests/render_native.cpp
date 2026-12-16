@@ -971,16 +971,23 @@ static bool check_action_menu()
     std::memcpy(dungeon, __avm_framebuffer, sizeof dungeon);
     ui.mode = MENU; ui.selection = MENU_WAIT;
     Game before = game;
-    // Every row fits the right pane, without scrolling or all-caps labels.
-    if(capture_screen(65) != ">|Wait/Search|Cast Spell|Use Item|Throw/Shoot|Drop Item|Character|"
-       "Full Map|Companions|Save & Exit|Abandon|" || !screen_in_bounds) return false;
-    for(unsigned page = 0; page < 8; ++page) {
+    // Each page fits the right pane, without scrolling or all-caps labels, and
+    // only its selected row is inverted.
+    auto only_bar = [](int selected_row) {
+        for(int row = 0; row < MENU_ACTIONS; ++row) {
+            const int y = 10 + 8 * row;
+            const bool lit = (__avm_framebuffer[(y >> 3) * 128 + 66] >> (y & 7)) & 1;
+            if(lit != (row == selected_row)) return false;
+        }
+        return true;
+    };
+    if(capture_screen(65) != "<|Actions|>|Wait/Search|Use Item|Cast Spell|Throw/Shoot|Drop Item|"
+       "Close Door|" || !screen_in_bounds || !only_bar(0)) return false;
+    for(unsigned page = 0; page < 8; ++page)
         if(std::memcmp(dungeon + page * 128, __avm_framebuffer + page * 128, 65)) return false;
-        for(unsigned x = 65; x < 128; ++x)
-            if(__avm_framebuffer[page * 128 + x]) return false;
-    }
     ui.selection = MENU_ABANDON;
-    return capture_screen(65).find("Companions|Save & Exit|>|Abandon|") != std::string::npos &&
+    return capture_screen(65) == "<|Game|>|Character|Full Map|Companions|Save & Exit|Abandon Game|" &&
+        screen_in_bounds && only_bar(MENU_ABANDON - MENU_ACTIONS) &&
         !std::memcmp(&before, &game, sizeof game);
 }
 
@@ -1114,6 +1121,21 @@ static bool check_hunger_hud()
 }
 
 // Full-screen lists must not leave pixels in the status pane behind.
+static bool check_death_frame_messages()
+{
+    using namespace rogue;
+    start_new(0x4312);
+    ui = {}; ui.mode = PLAY;
+    render_play();
+    status_clear();
+    status(F("You are starving!"));
+    uint8_t frame[1024];
+    std::memcpy(frame, __avm_framebuffer, sizeof frame);
+    ui.mode = END_PENDING;
+    render();
+    return !std::memcmp(frame, __avm_framebuffer, sizeof frame);
+}
+
 static bool check_status_pane_restore()
 {
     using namespace rogue;
@@ -1138,6 +1160,7 @@ int main()
     if(!check_character_screen()) { std::fprintf(stderr, "Character screen contents or bounds failed\n"); return 1; }
     if(!check_hunger_hud()) { std::fprintf(stderr, "HUD hunger word failed\n"); return 1; }
     if(!check_high_score_screens()) { std::fprintf(stderr, "High score screens failed\n"); return 1; }
+    if(!check_death_frame_messages()) { std::fprintf(stderr, "Final frame lost its messages\n"); return 1; }
     if(!check_status_pane_restore()) { std::fprintf(stderr, "Status pane kept list pixels\n"); return 1; }
     if(!check_pickup_messages()) {
         std::fprintf(stderr, "New/existing pickup stack messages failed\n");

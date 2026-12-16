@@ -435,6 +435,8 @@ __attribute__((noinline)) void apply_scroll_effect(uint8_t type, uint8_t target_
     }
     if(type == SCROLL_MAPPING) {
         memset(game.explored, 0xff, sizeof(game.explored));
+        for(uint8_t i = 0; i < game.door_count; ++i)
+            if(door_hidden(i)) reveal_door(i);
         status(F("You become aware of your surroundings."));
         return;
     }
@@ -987,8 +989,7 @@ static void dig_ray(int8_t dx, int8_t dy, bool powerful)
             Position pos = {static_cast<uint8_t>(x), static_cast<uint8_t>(y)};
             carve(pos.x, pos.y);
             explore(pos);
-            uint8_t door = door_at(pos);
-            if(door != NONE) open_door(door);
+            breach_door(pos);
         }
     }
 }

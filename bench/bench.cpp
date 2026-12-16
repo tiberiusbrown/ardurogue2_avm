@@ -158,7 +158,8 @@ using namespace rogue;
     X(pets_recovery, "Deny recovery to four fighting pets during clock wrap", wait, A, dense, NO_ITEM, 0, 0) \
     X(pets_rest, "Four pets heal with twelve living distant hostiles", wait, A, dense, NO_ITEM, 0, 0) \
     X(menu_open, "Open the action menu beside the dungeon", menu, B, dense, NO_ITEM, 0, 0) \
-    X(character_screen, "Open the character screen with many conditions", character, A, room, NO_ITEM, 0, 0)
+    X(character_screen, "Open the character screen with many conditions", character, A, room, NO_ITEM, 0, 0) \
+    X(close_door, "Close the only open door beside the player", close, A, corridor, NO_ITEM, 0, 0)
 
 
 namespace {
@@ -308,7 +309,7 @@ void prepare(Case scenario, Terrain terrain, ItemType item)
     if(scenario >= Case::trap_spike && scenario <= Case::trap_rust)
         game.features[0] = {{33,16}, static_cast<uint8_t>(FEATURE_SPIKE_TRAP + 2 *
             (static_cast<uint8_t>(scenario) - static_cast<uint8_t>(Case::trap_spike)) + MAP_FEATURE_HIDDEN)};
-    if(scenario >= Case::pets_dense) {
+    if(scenario >= Case::pets_dense && scenario != Case::close_door) {
         for(uint8_t p=0;p<PETS;++p) {
             Position pos{uint8_t(p==0 ? 33 : p==1 ? 32 : p==2 ? 31 : 32),uint8_t(p==1 || p==2 ? 15 : p==3 ? 17 : 16)};
             add_monster(HOSTILE_MONSTERS+p,pos,HOUND+p,monster_health(HOUND+p));
@@ -654,6 +655,10 @@ void prepare(Case scenario, Terrain terrain, ItemType item)
         game.walls[(16 * MAP_W + 35) >> 3] |= static_cast<uint8_t>(1u << (35 & 7));
         break;
     case Case::pickup_food: add_ground(0, {33, 16}); break;
+    case Case::close_door:
+        game.doors[0] = {{33, 16 | DOOR_OPEN}};
+        game.door_count = 1;
+        break;
     case Case::character_screen:
         game.hunger = 30;
         game.confused = game.slowed = game.weakened = game.haste = 4;

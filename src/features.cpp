@@ -60,9 +60,46 @@ __attribute__((noinline)) void search_traps() {
     }
     if(found) status(F("You discover a hidden trap!"));
 }
+// Unlike a trap, a hidden door beside the searcher is always found.
+static __attribute__((noinline)) void search_doors() {
+    bool found = false;
+    for(uint8_t i = 0; i < game.door_count; ++i)
+        if(door_hidden(i) && square_contains(game.player, door_position(i), 1)) {
+            reveal_door(i);
+            found = true;
+        }
+    if(found) status(F("You find a hidden door!"));
+}
+static Position beside_player(uint8_t direction) {
+    Position pos = game.player;
+    if(direction == 0) --pos.y;
+    else if(direction == 1) ++pos.x;
+    else if(direction == 2) ++pos.y;
+    else --pos.x;
+    return pos;
+}
+bool open_door_beside(uint8_t direction) {
+    const uint8_t door = door_at(beside_player(direction));
+    return door != NONE && door_open(door);
+}
+// Out of line to keep its locals off the main loop's frame.
+__attribute__((noinline)) void close_door_toward(uint8_t direction) {
+    const Position pos = beside_player(direction);
+    const uint8_t door = door_at(pos);
+    if(door == NONE || !door_open(door)) status(F("There is no open door there."));
+    else if(monster_at(pos) != NONE || item_at(pos) != NONE) status(F("Something is in the doorway."));
+    else {
+        close_door(door);
+        status(F("You close the door."));
+        end_turn();
+    }
+}
 void wait_search() {
     if(studying()) return;
-    if(!game.paralyzed) search_traps();
+    if(!game.paralyzed) {
+        search_traps();
+        search_doors();
+    }
     end_turn();
 }
 static void physical_damage(uint8_t raw, uint8_t cause) {

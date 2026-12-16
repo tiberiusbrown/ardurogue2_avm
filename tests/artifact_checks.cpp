@@ -9,6 +9,7 @@
 #include <cmath>
 
 using namespace rogue;
+void reveal_hidden_doors();
 void require(bool, const char*);
 
 namespace {
@@ -447,6 +448,7 @@ void artifact_generation()
             require(game.random_state == 1, "artifact generation consumed gameplay RNG");
             make_floor(); require(!std::memcmp(&generated, &game, sizeof game), "artifact generation was not deterministic");
             std::memset(game.ground, 0, sizeof game.ground);
+            reveal_hidden_doors(); // Items are placed before any door is hidden.
             populate_ordinary_items(floor_seed(SUPPLIES), floor_seed(EQUIPMENT));
             bool alternative = false;
             for(const auto& ground : game.ground) {

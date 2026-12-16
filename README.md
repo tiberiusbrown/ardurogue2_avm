@@ -41,7 +41,8 @@ distinct from the floor at that depth during descent. Ascent floors have fresh
 terrain, doors, and monsters, but no ordinary random loot. This follows the
 classic Rogue nonpersistent-floor model and saves 112 bytes of AVM RAM.
 The active floor's explored map uses one bit per tile, and a spare bit in each
-door coordinate records whether that door is open. Each inventory item uses two
+door coordinate records whether that door is open and another whether it is
+hidden. Each inventory item uses two
 bytes: a type byte and an info byte. Ordinary items use six value bits, a cursed
 bit, and an identified bit. Fueled lights use all eight info bits as remaining fuel.
 Arrows use all eight info bits as unsigned quantity
@@ -78,11 +79,24 @@ torment, confusion, or poison. Reading a scroll reveals its type. Each run
 randomly assigns unknown scroll descriptions, and scrolls of the same type
 stack in inventory.
 
+About one door in five is hidden. It looks and behaves like plain wall, and
+monsters cannot use it. Choose **Wait/Search** beside it (any of the eight
+neighboring tiles) to find it; this always succeeds unless you are paralyzed.
+Mapping scrolls and digging wands also reveal hidden doors. The stairs and the
+Lord are never sealed off, but other parts of a floor can be, and a teleport can
+put you inside one.
+
+Walk into a closed door to open it. **Close Door** shuts an open door directly
+above, below or beside you. With one such door it closes at once; with several it
+asks for a direction. An item or creature in the doorway blocks it. Closing
+takes a turn, and a closed door blocks sight and projectiles. Capable enemies
+can open it again.
+
 Every character starts with Magic Dart and 6/6 MP. Learn nineteen other spells from
 five fixed themed, nonstacking spellbooks through 40–80 ordinary turns of study.
 Prepare food and light, choose a quiet location, and press B to cancel between
 animated study updates. Any gameplay message interrupts learning and keeps the
-book. **Cast Spell** is second in the action menu, and A in the dungeon casts the
+book. **Cast Spell** is third in the action menu, and A in the dungeon casts the
 last spell again. The HUD shows MP. Mana
 regenerates silently every 16 nonstarving turns, or every 8 with Meditation
 (every 32 when cursed). Mana Restoration potions recover 50–100% of maximum MP.
@@ -373,8 +387,12 @@ about 1.6 HP per landed hit.
 | Dungeon | A | Repeat the last spell, wand, shot, throw or equipment action |
 | Pickup or stairs prompt | A/B | Confirm or cancel the action |
 | Dungeon | B | Open the action menu |
+| Action menu | Left/Right | Switch between the **Actions** and **Game** pages |
+| Action menu | Up/Down, A | Choose the highlighted entry |
+| Action menu | B | Return to the dungeon |
+| Close Door direction | Direction pad | Close that door |
+| Close Door direction | B | Cancel without spending a turn |
 | Status prompt | A | Continue a long message after `[more]` |
-| Action menu | Up/Down, A | Choose Wait/Search, Cast Spell, Use Item, Throw/Shoot, Drop Item, Character, Full Map, Companions, Save & Exit or Abandon |
 | Item selection | Up/Down, A | Select an item for the chosen action |
 | Item selection | B | Cancel selection |
 | Identify/Enchant/Uncurse target selection | B | Cancel without consuming the scroll or a turn |
@@ -388,8 +406,13 @@ about 1.6 HP per landed hit.
 | Detect Objects map | A/B | Return to the dungeon without spending a turn |
 
 The action menu covers only the right half of the screen, so the dungeon stays
-visible behind it. A repeats a spell, wand or shot by asking for its direction
-or target again; spells and wands that need neither take effect at once. Cursed
+visible behind it. It opens on the **Actions** page: Wait/Search, Use Item, Cast
+Spell, Throw/Shoot, Drop Item and Close Door. The **Game** page holds Character,
+Full Map, Companions, Save & Exit and Abandon Game. An inverted bar marks the
+selected entry.
+
+A repeats a spell, wand or shot by asking for its direction or
+target again; spells and wands that need neither take effect at once. Cursed
 and unreliable wands are never repeated. With nothing to repeat, A waits a turn.
 
 Saving exits to the title screen. Continuing consumes the save so a death
@@ -433,7 +456,8 @@ automatically before building this project.
 
 Twenty map features include ten reusable hidden traps, nine single-use
 interactive objects and a reusable holy symbol. Wait/Search can discover adjacent
-traps; movement triggers traps and offers object prompts before the enemy turn.
+traps (and always finds adjacent hidden doors); movement triggers traps and
+offers object prompts before the enemy turn.
 Monsters also trigger traps on movement and final knockback landings. They do
 not avoid known traps; environmental kills grant no player XP/score. Visible
 activations reveal traps without exposing invisible monster identities.

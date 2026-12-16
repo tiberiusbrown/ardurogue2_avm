@@ -13,8 +13,10 @@ enum Purpose : uint16_t {
     LAYOUT = 0x4a31, LOOPS = 0xb275, DOOR_SELECTION = 0x7d19,
     STAIRS = 0xe893, ENCOUNTERS = 0x19c7, SUPPLIES = 0x635b, AMMO_QUANTITY = 0x4d71,
     EQUIPMENT = 0xd421, ARTIFACTS = 0xac57, MAP_FEATURE_DOMAIN = 0x37e9,
-    DOG_SCHEDULE = 0x9c3d
+    DOG_SCHEDULE = 0x9c3d, HIDDEN_DOORS = 0x5e4b
 };
+// The share of doors hidden, where the floor's goals stay reachable without them.
+constexpr uint8_t HIDDEN_DOOR_PERCENT = 20;
 
 // An eligible floor schedules at most one dog, replacing one ordinary encounter
 // slot. The schedule has its own seed domain and never changes encounter draws.
@@ -48,6 +50,8 @@ void finalize_doors(uint16_t seed);
 void choose_stairs(uint16_t seed);
 void populate_monsters(uint16_t seed);
 void populate_features(uint16_t seed);
+// Runs last: the floor is populated as if every door were visible.
+void hide_doors(uint16_t seed);
 uint8_t encounter_type(uint8_t floor, uint16_t& seed);
 Item useful_item(uint16_t& seed);
 constexpr uint8_t FEATURE_TRAP_WEIGHT = 55, FEATURE_INTERACTIVE_WEIGHT = 40;

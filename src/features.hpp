@@ -27,6 +27,10 @@ void activate_monster_trap(uint8_t monster_index);
 void resolve_forced_entry();
 void search_traps();
 void wait_search();
+// Directions are 0 up, 1 right, 2 down and 3 left of the player.
+bool open_door_beside(uint8_t direction);
+// Takes a turn, unless there is no open door or something is in the doorway.
+void close_door_toward(uint8_t direction);
 struct FeatureChoice { bool accept = false; uint8_t slot = NONE; };
 bool feature_accepts_item(uint8_t type, uint8_t slot);
 bool resolve_feature(uint8_t index, FeatureChoice choice);

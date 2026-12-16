@@ -13,6 +13,7 @@
 using namespace rogue;
 void require(bool, const char*);
 void reset_feature_status();
+void reveal_hidden_doors();
 unsigned feature_monster_names();
 const std::string& feature_status_text();
 namespace {
@@ -546,6 +547,7 @@ void generation_checks() {
         Game first = game; uint16_t rng = game.random_state;
         ++archetypes[generation::archetype(generation::floor_seed(generation::LAYOUT))];
         make_floor(); require(!std::memcmp(&first, &game, sizeof game) && game.random_state == rng, "feature generation determinism/gameplay RNG isolation");
+        reveal_hidden_doors(); // Features are placed as if every door were visible.
         // Host reachability scratch only; doors are traversable topology.
         std::array<bool, MAP_W * MAP_H> visited{}; std::array<Position, MAP_W * MAP_H> queue{};
         unsigned head = 0, tail = 0; queue[tail++] = game.player; visited[game.player.y * MAP_W + game.player.x] = true;

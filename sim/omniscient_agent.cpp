@@ -747,7 +747,25 @@ Action OmniscientAgent::navigate(const Paths& paths, Position destination, const
     if(paths.to(destination) >= 0) return paths.move_to(destination, goal);
     // One bounded relaxed calculation, only for mandatory unreachable goals.
     // The ordinary tree remains authoritative wherever a detour exists.
-    return Paths(true, true).move_to(destination, goal);
+    Action relaxed = Paths(true, true).move_to(destination, goal);
+    if(relaxed.diagnostic != Diagnostic::NoPath) return relaxed;
+    // A teleport can land in a pocket that only hidden doors lead out of:
+    // go beside the nearest one and search.
+    Position stand{NONE, NONE};
+    for(uint8_t i = 0; i < game.door_count; ++i) {
+        if(!door_hidden(i)) continue;
+        const Position door = door_position(i);
+        for(int y = -1; y <= 1; ++y)
+            for(int x = -1; x <= 1; ++x) {
+                Position p{static_cast<uint8_t>(door.x + x), static_cast<uint8_t>(door.y + y)};
+                if(!wall_at(p.x, p.y) && paths.to(p) >= 0 &&
+                   (stand.x == NONE || paths.to(p) < paths.to(stand))) stand = p;
+            }
+    }
+    if(stand.x == NONE) return relaxed;
+    if(stand != game.player) return paths.move_to(stand, "approach a hidden door");
+    Action search; search.kind = ActionKind::Wait; search.goal = "search for a hidden door";
+    return search;
 }
 Action OmniscientAgent::choose_pickup(const DecisionContext&) {
     int best = -1, worth = 0;

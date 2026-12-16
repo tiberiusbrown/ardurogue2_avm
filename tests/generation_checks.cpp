@@ -15,6 +15,12 @@ using namespace rogue;
 using namespace rogue::generation;
 extern void require(bool, const char*);
 
+void reveal_hidden_doors()
+{
+    for(uint8_t i = 0; i < game.door_count; ++i)
+        if(door_hidden(i)) reveal_door(i);
+}
+
 namespace {
 
 const char* names[] = {"CHAMBERS", "WARREN", "FORTRESS", "RUINS"};
@@ -68,13 +74,52 @@ struct Metrics {
     unsigned minimum_separation = 99999, maximum_separation = 0;
     unsigned minimum_monster_distance = 99999, minimum_loops = 255;
     unsigned families[FAMILIES] = {};
+    unsigned hidden_doors = 0;
     double separation = 0;
 };
+
+// Hidden doors are walls; the stairs and the Lord must be reachable without
+// them, and without crossing a teleport trap.
+void validate_hidden_doors(Metrics& m)
+{
+    std::array<bool, 2048> blocked_cell{};
+    for(const auto& f : game.features)
+        if(feature_type(f.id) == FEATURE_TELEPORT_TRAP) blocked_cell[f.pos.y * MAP_W + f.pos.x] = true;
+    bool any = false;
+    for(uint8_t i = 0; i < game.door_count; ++i) {
+        if(!door_hidden(i)) continue;
+        const Position p = door_position(i);
+        any = true; ++m.hidden_doors;
+        require(wall_at(p.x, p.y) && !door_open(i) && door_at(p) == NONE, "hidden door is not a plain wall");
+    }
+    if(!any) return;
+    std::array<uint16_t, 2048> queue{};
+    std::array<bool, 2048> seen{};
+    unsigned read = 0, write = 1;
+    queue[0] = game.up.y * MAP_W + game.up.x;
+    seen[queue[0]] = true;
+    while(read < write) {
+        const unsigned index = queue[read++];
+        for(int step : {1, -1, int(MAP_W), -int(MAP_W)}) {
+            const unsigned next = index + step;
+            if(seen[next] || blocked_cell[next] || wall_at(next % MAP_W, next / MAP_W)) continue;
+            seen[next] = true; queue[write++] = static_cast<uint16_t>(next);
+        }
+    }
+    require(seen[game.down.y * MAP_W + game.down.x], "a hidden door seals the way to the stairs");
+    for(uint8_t i = 0; i < HOSTILE_MONSTERS; ++i)
+        if(game.monsters[i].type == LORD)
+            require(seen[game.monsters[i].pos.y * MAP_W + game.monsters[i].pos.x],
+                    "a hidden door seals the way to the Lord");
+}
 
 void validate(Metrics& m)
 {
     require(game.random_state == 0x51ad, "generation consumed gameplay RNG");
     for(uint8_t b : game.explored) require(b == 0, "generation scratch survived");
+    validate_hidden_doors(m);
+    // The remaining checks describe the layout as dug, hidden doors included.
+    reveal_hidden_doors();
     unsigned tiles = 0, edges = 0, dead = 0, junctions = 0;
     for(uint8_t y = 0; y < MAP_H; ++y)
         for(uint8_t x = 0; x < MAP_W; ++x) {
@@ -271,18 +316,22 @@ void bulk(unsigned seeds)
             for(unsigned ascent = 0; ascent < 2; ++ascent) {
                 generate(seed, floor, ascent != 0);
                 Archetype style = archetype(floor_seed(LAYOUT));
+                const Game generated = game;
                 validate(metrics[style]);
                 hashes.insert(terrain_hash());
                 layout_seeds.insert(floor_seed(LAYOUT));
                 if(seed < 4 || (seed % 32 == 0 && floor % 4 == 0)) {
-                    Game before = game;
                     std::memset(game.explored, 0xff, sizeof game.explored);
                     make_floor();
-                    require(std::memcmp(&before, &game, sizeof game) == 0, "same floor identity regenerated differently");
+                    require(std::memcmp(&generated, &game, sizeof game) == 0, "same floor identity regenerated differently");
                 }
             }
     check_stream_isolation();
     check_loop_topology();
+    unsigned doors = 0, hidden = 0;
+    for(const Metrics& m : metrics) { doors += m.doors; hidden += m.hidden_doors; }
+    require(hidden * 100 >= doors * 8 && hidden * 100 <= doors * 25, "unexpected share of hidden doors");
+    std::printf("%u of %u doors hidden\n", hidden, doors);
     unsigned total = seeds * FLOORS * 2;
     require(hashes.size() >= layout_seeds.size() * 99 / 100, "too many repeated terrain silhouettes");
     std::printf("%u floors, %u unique layout seeds, %u unique terrain hashes; all generation properties passed\n",
@@ -313,6 +362,14 @@ unsigned number(const char* value)
 
 } // namespace
 
+// Generated state, field by field in the order tools/check_floor_avm.py reads it.
+static bool write_floor_state(FILE* out)
+{
+    const auto put = [out](const auto& field) { return std::fwrite(&field, sizeof field, 1, out) == 1; };
+    return put(game.walls) && put(game.explored) && put(game.doors) && put(game.monsters) &&
+        put(game.ground) && put(game.player) && put(game.up) && put(game.down) && put(game.door_count);
+}
+
 bool generation_command(int argc, char** argv)
 {
     if(argc >= 2 && std::strcmp(argv[1], "--floor-corpus") == 0) {
@@ -327,9 +384,7 @@ bool generation_command(int argc, char** argv)
             for(unsigned floor = 0; floor < FLOORS; ++floor)
                 for(unsigned ascent = 0; ascent < 2; ++ascent) {
                     generate(seed, floor, ascent != 0);
-                    require(std::fwrite(game.walls, 1, 694, out) == 694 &&
-                        std::fwrite(&game.player, 1, 6, out) == 6 &&
-                        std::fwrite(&game.door_count, 1, 1, out) == 1 &&
+                    require(write_floor_state(out) &&
                         std::fwrite(&game.random_state, 1, 2, out) == 2,
                         "could not write floor corpus");
                 }
@@ -344,9 +399,7 @@ bool generation_command(int argc, char** argv)
         generate(seed, floor, std::strcmp(argv[4], "ascent") == 0);
         FILE* out = std::fopen(argv[5], "wb");
         require(out != nullptr, "could not create generated state file");
-        bool ok = std::fwrite(game.walls, 1, 694, out) == 694 &&
-            std::fwrite(&game.player, 1, 6, out) == 6 &&
-            std::fwrite(&game.door_count, 1, 1, out) == 1;
+        const bool ok = write_floor_state(out);
         require(std::fclose(out) == 0 && ok, "could not write generated state file");
         return true;
     }

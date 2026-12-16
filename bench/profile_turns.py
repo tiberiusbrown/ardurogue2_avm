@@ -62,14 +62,14 @@ def read_benchmarks(path):
                 (case.setup in ("play", "wait", "use", "drop", "wand", "pickup", "projectile", "feature", "feature_item", "spell", "spell_ray", "spell_target", "study") and
                  case.button in ("RIGHT", "A") and (not (case.down or case.up) or case.setup in ("use", "wand"))) or
                 (case.setup in ("book_open", "book_browse", "book_confirm") and case.button in ("A", "B", "DOWN", "UP")) or
-                (case.setup, case.button) in (("menu", "B"), ("character", "A"))
+                (case.setup, case.button) in (("menu", "B"), ("character", "A"), ("close", "A"))
                 for case in cases), "unsupported benchmark input preparation")
     return cases
 
 
 BENCHMARKS = read_benchmarks(Path(__file__).with_name("bench.cpp"))
 # Action menu rows reached with DOWN presses; mirrors MenuEntry in app_state.hpp.
-MENU_CAST, MENU_USE, MENU_THROW, MENU_DROP, MENU_CHARACTER = 1, 2, 3, 4, 5
+MENU_USE, MENU_CAST, MENU_THROW, MENU_DROP, MENU_CLOSE_DOOR = 1, 2, 3, 4, 5
 
 
 def source_contract(source_dir):
@@ -211,9 +211,12 @@ def make_commands(case, contract, folder, native=False, deadline_ms=10000):
         selection = MENU_THROW if case.setup in ("projectile", "projectile_browse") else MENU_DROP if case.setup == "drop" else MENU_USE
         for _ in range(selection):
             commands += press("DOWN")
+    if case.setup == "close":
+        commands += press("B")
+        for _ in range(MENU_CLOSE_DOOR): commands += press("DOWN")
     if case.setup == "character":
         commands += press("B")
-        for _ in range(MENU_CHARACTER): commands += press("DOWN")
+        commands += press("RIGHT")  # Character heads the game page.
     if case.setup in ("browse", "projectile_browse"):
         commands += ["breakpoint disable 3",
                      f"breakpoint set --file ui.cpp --line {contract['item_idle']}", "breakpoint list 4"]
@@ -345,6 +348,8 @@ def validate_outcome(case, before, after, explored):
         require(after["item_type"] == before["item_type"] and (after["item_info"] & 15) == (before["item_info"] & 15)-1,"lightning charge not consumed")
     if case.name.startswith("move_"):
         require(position_after == (before["x"] + 1, before["y"]), "player did not move right")
+    if case.name == "close_door":
+        require(before["door_open"] and not after["door_open"], "door was not closed")
     if case.name == "attack_hit":
         require(0 < after["monster_hp"] < before["monster_hp"], "attack did not hit a surviving enemy")
     if case.name == "attack_miss":

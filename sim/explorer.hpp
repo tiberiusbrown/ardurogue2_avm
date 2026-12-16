@@ -98,6 +98,7 @@ struct RememberedTile {
     uint16_t visits=0; // Host history must not saturate during a long blind patrol.
     SeenItem item;
     bool has_item=false,surveyed=false;
+    bool searched=false; // Covered by a search for hidden doors.
     uint8_t hazard_entries=0, hazard_loss=0, survey_attempts=0;
 };
 struct MonsterMemory { SeenPosition pos; uint8_t type=0; uint64_t seen=0; SeenMonster species; };
@@ -168,6 +169,7 @@ class ExplorerAgent final {
     void paths(const ExplorerObservation&,bool hazards=false);
     ExplorerAction navigate(SeenPosition,const char*);
     ExplorerAction hazardous_progress(const ExplorerObservation&,SeenPosition);
+    ExplorerAction search_for_doors(const ExplorerObservation&,const char* exhausted);
     ExplorerAction pickup(const ExplorerObservation&);
 public:
     SurvivalRisk risk;

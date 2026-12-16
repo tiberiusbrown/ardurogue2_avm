@@ -701,7 +701,7 @@ void ExplorerAgent::remember(const ExplorerObservation& o) {
         // Production regenerates a DIFFERENT layout after Yendor; preserve history,
         // but never route through it as current known terrain.
         if(f.visited && f.ascent_layout!=o.yendor) {
-            for(auto& t:f.tiles) { t.historical=t.terrain; t.terrain=Terrain::Unknown; t.feature=0; t.has_item=t.surveyed=false; t.visits=t.failures=t.hazard_entries=t.hazard_loss=t.survey_attempts=0; }
+            for(auto& t:f.tiles) { t.historical=t.terrain; t.terrain=Terrain::Unknown; t.feature=0; t.has_item=t.surveyed=t.searched=false; t.visits=t.failures=t.hazard_entries=t.hazard_loss=t.survey_attempts=0; }
             f.up=f.down={};
         }
         f.enemies.fill({}); f.visited=true; f.ascent_layout=o.yendor;
@@ -919,6 +919,33 @@ ExplorerAction ExplorerAgent::navigate(SeenPosition p,const char* goal) {
     }
     ExplorerAction a; a.goal="no reachable known route"; a.no_path=true; ++stats.unreachable; return a;
 }
+// With no frontier left, the way on can only be a hidden door: a known wall
+// with floor on one side, no known wall beyond it and no floor on its flanks.
+ExplorerAction ExplorerAgent::search_for_doors(const ExplorerObservation& o,const char* exhausted) {
+    auto& f=floors[o.floor];
+    auto terrain=[&](int x,int y) { return inside(x,y) ? f.tiles[y*64+x].terrain : Terrain::Wall; };
+    auto unsearched=[&](int x,int y) {
+        if(!inside(x,y) || f.tiles[y*64+x].searched || terrain(x,y)!=Terrain::Wall) return false;
+        for(int d=0;d<4;++d)
+            if(passable(terrain(x-dxs[d],y-dys[d])) && terrain(x+dxs[d],y+dys[d])!=Terrain::Wall &&
+               !passable(terrain(x+dys[d],y+dxs[d])) && !passable(terrain(x-dys[d],y-dxs[d]))) return true;
+        return false;
+    };
+    int target=-1;
+    for(int n=0;n<EXPLORER_CELLS;++n) {
+        if(steps[n]<0 || (target>=0 && costs[n]>=costs[target])) continue;
+        for(int y=-1;y<=1;++y) for(int x=-1;x<=1;++x) if(unsearched(n%64+x,n/64+y)) target=n;
+    }
+    if(target<0) {
+        // Everything was covered, perhaps without sight of what a search revealed.
+        for(auto& t:f.tiles) t.searched=false;
+        ExplorerAction a; a.no_path=true; a.goal=exhausted; return a;
+    }
+    if(position(target)!=o.player) return navigate(position(target),"search for a hidden door");
+    for(int y=-1;y<=1;++y) for(int x=-1;x<=1;++x)
+        if(inside(o.player.x+x,o.player.y+y)) f.tiles[(o.player.y+y)*64+o.player.x+x].searched=true;
+    ExplorerAction a; a.goal="search for a hidden door"; return a;
+}
 ExplorerAction ExplorerAgent::hazardous_progress(const ExplorerObservation& o,SeenPosition stairs) {
     ++stats.no_safe_route;
     paths(o,true); // Reuse all buffers; optional goals never use this pass.
@@ -945,7 +972,7 @@ ExplorerAction ExplorerAgent::hazardous_progress(const ExplorerObservation& o,Se
         deferred_objective=position(n); deferred_until=o.turns+24; ++stats.hazard_abandoned;
         break;
     }
-    if(target<0) { ExplorerAction a; a.no_path=true; a.goal="no progression route through observed terrain"; return a; }
+    if(target<0) return search_for_doors(o,"no progression route through observed terrain");
     // Recover or escape before an avoidable serious crossing. Exhausted quiet
     // players may still make the only progression attempt instead of deadlocking.
     if((risk.danger>=Danger::Serious || o.hp*2<o.max_hp) && quantity(o,POTION_HEALING))
@@ -1644,7 +1671,7 @@ ExplorerAction ExplorerAgent::plan_action(const ExplorerObservation& incoming) {
         ExplorerAction a;
         if(o.turns<blocked_contact_until) { a.goal="wait for observed contact detour"; return a; }
         if(prefs.hazard_routing) return hazardous_progress(o,stairs);
-        a.no_path=true; a.goal="exploration exhausted: no known stairs or reachable frontier"; return a;
+        return search_for_doors(o,"exploration exhausted: no known stairs or reachable frontier");
     };
     auto a=decide();
     previous_healing=a.kind==ExplorerActionKind::Use && a.slot<o.inventory_capacity &&

@@ -13,6 +13,12 @@ void begin_door_lookup();
 void end_door_lookup();
 bool door_open(uint8_t index);
 void open_door(uint8_t index);
+void close_door(uint8_t index);
+// Hidden doors are wall tiles, and door_at() does not report them.
+bool door_hidden(uint8_t index);
+void reveal_door(uint8_t index);
+// Digging through a doorway leaves any door there, hidden or not, open.
+void breach_door(Position pos);
 Position door_position(uint8_t index);
 bool blocked(int16_t x, int16_t y);
 void carve(uint8_t x, uint8_t y);

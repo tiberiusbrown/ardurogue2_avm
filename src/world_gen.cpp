@@ -647,6 +647,70 @@ __attribute__((noinline)) void finalize_doors(uint16_t seed)
     for(uint8_t i = count; i < DOORS; ++i) game.doors[i] = {};
 }
 
+static void toggle_wall(Position pos)
+{
+    const uint16_t cell = static_cast<uint16_t>(pos.y * MAP_W + pos.x);
+    game.walls[cell >> 3] ^= static_cast<uint8_t>(1u << (cell & 7));
+}
+
+// Whether the up stairs reach the down stairs, and any Lord of Darkness, over
+// floor tiles alone. Uses explored as a scratch set, which make_floor clears.
+static __attribute__((noinline)) bool goals_connected()
+{
+    memset(game.explored, 0, sizeof game.explored);
+    explore(game.up);
+    constexpr uint16_t BYTES = sizeof game.walls, ROW = MAP_W / 8;
+    for(;;) {
+        bool grew = false;
+        // Sweep down, then back up, so paths that double back converge quickly.
+        for(uint16_t n = 0; n < 2 * BYTES; ++n) {
+            // A whole pass is long enough to make the loading animation late.
+            if(!(n & 127)) progress();
+            const uint16_t i = n < BYTES ? n : 2 * BYTES - 1 - n;
+            const uint8_t open = static_cast<uint8_t>(~game.walls[i]);
+            if(!open) continue;
+            uint8_t bits = game.explored[i];
+            if(i >= ROW) bits |= game.explored[i - ROW];
+            if(i < BYTES - ROW) bits |= game.explored[i + ROW];
+            if(i & (ROW - 1)) bits |= game.explored[i - 1] >> 7;
+            if((i & (ROW - 1)) != ROW - 1) bits |= static_cast<uint8_t>(game.explored[i + 1] << 7);
+            bits &= open;
+            for(;;) {
+                const uint8_t spread = static_cast<uint8_t>((bits | (bits << 1) | (bits >> 1)) & open);
+                if(spread == bits) break;
+                bits = spread;
+            }
+            if(bits != game.explored[i]) { game.explored[i] = bits; grew = true; }
+        }
+        bool connected = explored(game.down);
+        for(uint8_t i = 0; i < HOSTILE_MONSTERS; ++i)
+            if(game.monsters[i].type == LORD && !explored(game.monsters[i].pos)) connected = false;
+        if(connected || !grew) return connected;
+    }
+}
+
+__attribute__((noinline)) void hide_doors(uint16_t seed)
+{
+    // A way round a hidden door must not lead through a teleport trap. Traps
+    // are never on doors, so block them for the duration.
+    auto block_teleport_traps = [] {
+        for(const MapFeature& feature : game.features)
+            if(feature_type(feature.id) == FEATURE_TELEPORT_TRAP) toggle_wall(feature.pos);
+    };
+    block_teleport_traps();
+    for(uint8_t i = 0; i < game.door_count; ++i) {
+        const Position pos = game.doors[i].pos;
+        const uint16_t cell = static_cast<uint16_t>(pos.y * MAP_W + pos.x);
+        if(mix(static_cast<uint16_t>(seed ^ cell)) % 100 >= HIDDEN_DOOR_PERCENT) continue;
+        // A hidden door is a wall until revealed. Keep it only if the floor's
+        // goals can still be reached the long way round.
+        toggle_wall(pos);
+        if(goals_connected()) game.doors[i].pos.y |= DOOR_HIDDEN;
+        else toggle_wall(pos);
+    }
+    block_teleport_traps();
+}
+
 static Position farthest(Position from, uint16_t& seed, bool first)
 {
     uint16_t index = next_random(seed) & 2047;
@@ -726,6 +790,7 @@ void make_floor()
     populate_items(floor_seed(SUPPLIES), floor_seed(EQUIPMENT));
     game.player = game.has_amulet ? game.down : game.up;
     populate_features(floor_seed(MAP_FEATURE_DOMAIN));
+    hide_doors(floor_seed(HIDDEN_DOORS));
     memset(game.explored, 0, sizeof game.explored);
 // Controlled host experiments see complete population, before exposure scans.
 #if defined(ARDUROGUE2_SIM)

@@ -86,24 +86,50 @@ uint8_t door_at(Position pos)
     if(pos.y>=MAP_H || !(door_rows[pos.y>>3] & (1u<<(pos.y&7)))) return NONE;
     for(uint8_t i = 0; i < game.door_count; ++i)
         if(door_position(i) == pos)
-            return i;
+            return door_hidden(i) ? NONE : i;
     return NONE;
 }
 
 bool door_open(uint8_t index)
 {
-    return (game.doors[index].pos.y & 0x80) != 0;
+    return (game.doors[index].pos.y & DOOR_OPEN) != 0;
 }
 
 void open_door(uint8_t index)
 {
-    game.doors[index].pos.y |= 0x80;
+    game.doors[index].pos.y |= DOOR_OPEN;
+}
+
+void close_door(uint8_t index)
+{
+    game.doors[index].pos.y &= static_cast<uint8_t>(~DOOR_OPEN);
+}
+
+bool door_hidden(uint8_t index)
+{
+    return (game.doors[index].pos.y & DOOR_HIDDEN) != 0;
+}
+
+void reveal_door(uint8_t index)
+{
+    const Position pos = door_position(index);
+    carve(pos.x, pos.y);
+    game.doors[index].pos.y &= static_cast<uint8_t>(~DOOR_HIDDEN);
+}
+
+void breach_door(Position pos)
+{
+    for(uint8_t i = 0; i < game.door_count; ++i)
+        if(door_position(i) == pos) {
+            reveal_door(i);
+            open_door(i);
+        }
 }
 
 Position door_position(uint8_t index)
 {
     Position pos = game.doors[index].pos;
-    pos.y &= 0x7f;
+    pos.y &= MAP_H - 1;
     return pos;
 }
 

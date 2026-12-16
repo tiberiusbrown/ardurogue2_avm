@@ -241,6 +241,8 @@ monster-blocking routes with monsters as reachable endpoints. The oracle's
 normal routes permit occupied cells and resolve blockers through real combat;
 this prevents moving monsters from repeatedly changing corridor choices.
 Paths are recomputed each decision. Mimics always count as monsters.
+Hidden doors are wall until revealed. When no route exists, the oracle walks
+beside the nearest hidden door and waits to search for it.
 
 Pickup first calls `take_item()`. Only `PICKUP_NEEDS_SWAP` triggers the specified
 lowest-value removable slot through `swap_ground_item()`. Inventory arrays and

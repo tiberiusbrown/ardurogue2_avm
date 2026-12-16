@@ -570,7 +570,7 @@ __attribute__((noinline)) static void draw_view_objects(const uint16_t sight[13]
     for(uint8_t i = 0; i < game.door_count; ++i) {
         Position door = door_position(i);
         uint8_t sx, sy;
-        if(screen_tile(door, sx, sy) && explored(door))
+        if(!door_hidden(i) && screen_tile(door, sx, sy) && explored(door))
             avm_draw_sprite_overwrite(sx * 5, sy * 5, map_icons,
                                       door_open(i) ? OPEN_DOOR_ICON : CLOSED_DOOR_ICON);
     }
@@ -883,17 +883,29 @@ __attribute__((noinline)) static void render_title()
 __attribute__((noinline)) static void render_menu()
 {
     static const char AVM_PROGMEM* const AVM_PROGMEM names[] = {
-        F("Wait/Search"), F("Cast Spell"), F("Use Item"), F("Throw/Shoot"), F("Drop Item"),
-        F("Character"), F("Full Map"), F("Companions"), F("Save & Exit"), F("Abandon")
+        F("Wait/Search"), F("Use Item"), F("Cast Spell"), F("Throw/Shoot"), F("Drop Item"),
+        F("Close Door"),
+        F("Character"), F("Full Map"), F("Companions"), F("Save & Exit"), F("Abandon Game")
     };
     static_assert(sizeof names / sizeof names[0] == MENU_ENTRIES, "menu rows");
     // Only the right pane is replaced; the dungeon stays in the framebuffer.
     avm_draw_filled_rect_black(65, 0, 63, 64);
-    for(uint8_t i = 0; i < MENU_ENTRIES; ++i) {
-        const int16_t y = static_cast<int16_t>(7 + 6 * i);
-        if(i == ui.selection)
-            avm_draw_text_P(67, y, F(">"));
+    const bool game_page = menu_game_page(ui.selection);
+    const char AVM_PROGMEM* title = game_page ? F("Game") : F("Actions");
+    avm_draw_text_P(67, 6, F("<"));
+    avm_draw_text_P(97 - avm_text_width_P(title) / 2, 6, title);
+    avm_draw_text_P(123, 6, F(">"));
+    avm_draw_filled_rect_white(66, 8, 62, 1);
+    const uint8_t end = game_page ? MENU_ENTRIES : MENU_ACTIONS;
+    uint8_t y = 16;
+    // Rows are eight apart so the selection bar clears its neighbors' letters.
+    for(uint8_t i = game_page ? MENU_ACTIONS : 0; i < end; ++i, y += 8) {
+        if(i == ui.selection) {
+            avm_draw_filled_rect_white(66, y - 6, 62, 8);
+            avm_set_text_mode(AVM_TEXT_BLACK_TRANSPARENT);
+        }
         avm_draw_text_P(74, y, names[i]);
+        avm_set_text_mode(AVM_TEXT_OVERWRITE);
     }
 }
 
@@ -1029,7 +1041,7 @@ __attribute__((noinline)) static void render_direction_prompt()
 {
     render_play();
     status_clear();
-    avm_draw_text(66, 30, ui.mode == WAND_DIRECTION
+    avm_draw_text(66, 30, ui.mode == CLOSE_DIRECTION ? F("Close which?") : ui.mode == WAND_DIRECTION
         ? F("Use wand?") : ui.mode == SPELL_DIRECTION ? F("Cast spell?") : F("Throw/Shoot?"));
     if(ui.mode == SPELL_DIRECTION && spell_hp_cost(ui.selection))
         avm_draw_text(66, 35, F("Costs 3 HP!"));
@@ -1214,7 +1226,8 @@ __attribute__((noinline)) static void render_end()
 __attribute__((noinline)) void render()
 {
     play_render_pending = false;
-    if(ui.mode != PLAY && ui.mode != MENU)
+    // The frame held after a run ends keeps the messages saying what happened.
+    if(ui.mode != PLAY && ui.mode != MENU && ui.mode != END_PENDING)
         avm_draw_filled_rect_black(0, 0, 128, 64);
     switch(ui.mode) {
     case TITLE: render_title(); break;
@@ -1222,7 +1235,7 @@ __attribute__((noinline)) void render()
     case MENU: render_menu(); break;
     case PROJECTILE_DIRECTION: render_direction_prompt(); break;
     case WAND_DIRECTION: render_direction_prompt(); break;
-    case SPELL_DIRECTION: render_direction_prompt(); break;
+    case SPELL_DIRECTION: case CLOSE_DIRECTION: render_direction_prompt(); break;
     case SPELL_MENU: render_spells(); break;
     case SPELL_TARGET: case TAMING_TARGET: render_spell_target(); break;
     case COMPANIONS: case DISMISS_CONFIRM: render_companions(); break;

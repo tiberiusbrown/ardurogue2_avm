@@ -88,6 +88,11 @@ for traps and remembered threats. Frontiers score nearby unknown area,
 distance, repeated visits and commitment to the current destination. A heap
 allocation is retained across decisions. Radius-zero movement is explicitly
 labelled as tactile probing rather than pretending an unknown route is known.
+
+Hidden doors are observed as wall. When the agent finds no progression route or
+has nothing left to explore, it searches with Wait beside likely doorways: known
+wall with floor on one side, anything but known wall opposite, and no passable
+tile on either flank. Once every candidate has been tried it starts over.
 Unsuccessful probes are retained until fresh terrain observations supersede
 them. Optional frontier/loot cycles have bounded attempts based on knowledge
 growth, and 16-bit visit counts preserve long-run history. Complete dark-floor

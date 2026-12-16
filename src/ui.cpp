@@ -307,6 +307,32 @@ __attribute__((noinline)) static InputAction repeat_last_action()
 }
 
 // Defer wand/projectile activation to the main loop so this UI frame unwinds first.
+__attribute__((noinline)) InputAction begin_close_door()
+{
+    ui.mode = PLAY;
+    ui.dirty = true;
+    status_clear();
+    if(game.paralyzed) {
+        status(F("You cannot act!"));
+        return INPUT_WAIT;
+    }
+    uint8_t doors = 0, direction = 0;
+    for(uint8_t i = 0; i < 4; ++i)
+        if(open_door_beside(i)) {
+            ++doors;
+            direction = i;
+        }
+    if(!doors) status(F("There is no open door next to you."));
+    else if(doors > 1) ui.mode = CLOSE_DIRECTION;
+    else {
+        ui.selection = direction;
+        defer_play_render();
+        return INPUT_CLOSE_DOOR;
+    }
+    return INPUT_NONE;
+}
+
+// Kept out of the main loop, whose frame would otherwise sit below every turn.
 __attribute__((noinline)) InputAction handle_input(uint8_t buttons)
 {
     bool moved = false;
@@ -401,6 +427,17 @@ __attribute__((noinline)) InputAction handle_input(uint8_t buttons)
         }
         return INPUT_NONE;
     }
+    if(ui.mode == CLOSE_DIRECTION) {
+        if(!(edges & AVM_BUTTON_B) && !direction) return INPUT_NONE;
+        ui.mode = PLAY;
+        status_clear();
+        ui.dirty = true;
+        if(edges & AVM_BUTTON_B) return INPUT_NONE;
+        ui.selection = direction == AVM_BUTTON_U ? 0 : direction == AVM_BUTTON_R ? 1 :
+                       direction == AVM_BUTTON_D ? 2 : 3;
+        defer_play_render();
+        return INPUT_CLOSE_DOOR;
+    }
     if(ui.mode == PROJECTILE_DIRECTION || ui.mode == WAND_DIRECTION || ui.mode == SPELL_DIRECTION) {
         if(edges & AVM_BUTTON_B) {
             ui.mode = PLAY;
@@ -432,11 +469,18 @@ __attribute__((noinline)) InputAction handle_input(uint8_t buttons)
         return INPUT_NONE;
     }
     if(ui.mode == MENU) {
-        if(direction == AVM_BUTTON_U && ui.selection) {
+        const bool game_page = menu_game_page(ui.selection);
+        const uint8_t first = game_page ? MENU_ACTIONS : 0;
+        const uint8_t last = (game_page ? MENU_ENTRIES : MENU_ACTIONS) - 1;
+        if(direction == AVM_BUTTON_U && ui.selection > first) {
             --ui.selection;
             ui.dirty = true;
-        } else if(direction == AVM_BUTTON_D && ui.selection < MENU_ENTRIES - 1) {
+        } else if(direction == AVM_BUTTON_D && ui.selection < last) {
             ++ui.selection;
+            ui.dirty = true;
+        } else if(edges & (AVM_BUTTON_L | AVM_BUTTON_R)) {
+            // Only a fresh press turns the page, so holding it does not flicker.
+            ui.selection = game_page ? 0 : MENU_ACTIONS;
             ui.dirty = true;
         } else if(edges & AVM_BUTTON_B) {
             ui.mode = PLAY;
@@ -529,6 +573,7 @@ __attribute__((noinline)) InputAction handle_input(uint8_t buttons)
                 }
                 break;
             }
+            case MENU_CLOSE_DOOR: pending = begin_close_door(); break;
             case MENU_CHARACTER: ui.mode = CHARACTER; status_clear(); break;
             case MENU_MAP: ui.mode = FULL_MAP; break;
             case MENU_SAVE:
@@ -545,8 +590,10 @@ __attribute__((noinline)) InputAction handle_input(uint8_t buttons)
                 break;
             case MENU_ABANDON:
                 render_play();
-                if(yesno(F("Abandon this game?")))
+                if(yesno(F("Abandon this game?"))) {
+                    status_clear(); // The answered prompt would stay on the last frame.
                     finish(CAUSE_QUIT);
+                }
                 break;
             }
             ui.dirty = true;

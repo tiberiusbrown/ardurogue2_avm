@@ -530,7 +530,13 @@ void hazard_navigation() {
     a=p->choose_action(o);
     check(a.dx==1 && p->memory(0).tiles[cell(11,10)].feature==0,"ascent reused descent hazard location");
     p->reset(); o=corridor(); o.terrain[cell(11,10)]=Terrain::Wall;
-    for(unsigned i=0;i<20;++i) { ++o.actions; ++o.turns; a=p->choose_action(o); check(a.no_path,"no-path handling fabricated terrain or a route"); }
+    // A lone wall across a corridor may be a hidden door: it is searched, never
+    // walked through.
+    for(unsigned i=0;i<20;++i) {
+        ++o.actions; ++o.turns; a=p->choose_action(o);
+        check(a.kind==ExplorerActionKind::Wait && (a.no_path || a.goal=="search for a hidden door"),
+              "no-path handling fabricated terrain or a route");
+    }
     // Equal-value optional targets are consumed once and cannot create a movement cycle.
     p->reset(); o=corridor(); o.features.fill(0);
     for(int y=8;y<=12;++y) o.terrain[cell(10,y)]=Terrain::Floor;

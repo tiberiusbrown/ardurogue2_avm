@@ -63,6 +63,12 @@ temporarily reused while generation pauses input, adding no permanent RAM.
    priority. Keep the strongest subset within archetype caps (8/7/11/7), then
    remove invalid, adjacent, or duplicate candidates after loops and pruning.
    All temporary bits and unused slots are cleared before gameplay.
+   **Hidden doors** are chosen last, after population and map features, so they
+   do not change entity placement. About 20% of doors are candidates. A candidate
+   is turned into wall and kept hidden only if the down stairs and the Lord can
+   still be reached from the up stairs without crossing another hidden door or a
+   teleport trap. The explored bitset serves as flood-fill scratch and is cleared
+   afterwards. Side areas may be reachable only through a hidden door.
 8. **Population.** `world_gen_population.cpp` enumerates floor tiles through
    allocation-free odd-stride scans, with preferences for chambers, junctions,
    and sheltered room corners. Monsters/items avoid walls, doors, stairs, and
@@ -71,9 +77,10 @@ temporarily reused while generation pauses input, adding no permanent RAM.
    supply weights, and equipment subtype/enchantment/curse philosophy remain.
    The final descending Lord guards down stairs; ground slot 15 remains reserved
    for its Yendor drop. Ascent gets fresh threats and no ordinary supplies.
-9. **Randomness.** Seven purpose constants select independent 16-bit mixed seeds
-   from run seed, depth, and ascent state: layout, loops, doors, stairs, monsters,
-   supplies, equipment. Slot-specific placement streams keep searches/rejections
+9. **Randomness.** Purpose constants select independent 16-bit mixed seeds from
+   run seed, depth, and ascent state: layout, loops, doors, stairs, monsters,
+   supplies, equipment, map features and hidden doors. Slot-specific placement
+   streams keep searches/rejections
    from changing content rolls. Layout perturbation tests retain identical
    monster types/disguises and item type/info. Gameplay `random_state` is untouched;
    scratch is cleared even on ascent.
@@ -130,8 +137,8 @@ rank, spawn safety, and attempts are in [the statistics](floor-generation-statis
 Grid cycle rank also counts the ordinary cycles within room interiors; the
 separate added-loop metric measures the deliberate connector pass.
 
-Production emulator audits compare 701 generated-state bytes with the native
-oracle, including terrain, scratch, doors, entities, stairs, and spawn, and check
+Production emulator audits compare the generated state with the native oracle,
+including terrain, scratch, doors, entities, stairs, and spawn, and check
 the untouched gameplay RNG. Checks passed for all four archetypes, final-floor
 descent, and final-floor ascent. Sample generation times span roughly
 **6.0–14.6 seconds** at emulated 16 MHz. During development,
