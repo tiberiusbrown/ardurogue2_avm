@@ -251,7 +251,7 @@ void prepare(Case scenario, Terrain terrain, ItemType item)
     game.dexterity = game.speed = 4;
     game.magic_resistance = 2;
     game.hunger = 200;
-    game.offhand_slot = NONE;
+    game.offhand_slot = game.helm_slot = game.boots_slot = NONE;
     game.weapon_slot = game.armor_slot = game.amulet_slot = NONE;
     game.ring_slots[0] = game.ring_slots[1] = NONE;
     session = {NONE, DEATH, false};
@@ -508,11 +508,10 @@ void prepare(Case scenario, Terrain terrain, ItemType item)
     case Case::attack_kill: {
         game.dexterity = scenario == Case::attack_miss ? 0 : MAX_PHYSICAL_STAT;
         add_monster(0, {33, 16}, GOBLIN, scenario == Case::attack_kill ? 1 : 100);
-        uint8_t evasion = monster_dexterity(GOBLIN);
-        uint8_t limit = static_cast<uint8_t>(game.dexterity * 2 + evasion + 1);
         for(uint16_t seed = 1; ; ++seed) {
-            uint16_t state = seed;
-            if((next_random(state) % limit >= evasion) == (scenario != Case::attack_miss)) {
+            game.random_state = seed;
+            if(physical_attack_hits(player_accuracy(), monster_dexterity(GOBLIN)) ==
+               (scenario != Case::attack_miss)) {
                 game.random_state = seed;
                 break;
             }
@@ -538,7 +537,7 @@ void prepare(Case scenario, Terrain terrain, ItemType item)
             game.random_state = seed;
             if(!physical_attack_hits(player_accuracy(), monster_dexterity(SNAKE))) continue;
             WeaponDefinition w = weapon_definition(item);
-            weapon_damage_roll(w.minimum_damage, w.maximum_damage, 0);
+            weapon_damage_roll(w.minimum_damage, w.maximum_damage);
             if(scenario == Case::glass_break && static_cast<uint8_t>(next_random(game.random_state))) continue;
             if((scenario == Case::hammer_heavy || scenario == Case::monster_trap_hammer) && roll(3)) continue;
             game.random_state = seed; break;
@@ -550,9 +549,8 @@ void prepare(Case scenario, Terrain terrain, ItemType item)
         game.speed = monster_speed(PHANTOM); add_monster(0, {33, 16}, PHANTOM); game.monsters[0].stun = 0;
         for(uint16_t seed = 1;; ++seed) {
             game.random_state = seed;
-            if(!physical_attack_hits(monster_dexterity(PHANTOM), player_dexterity())) continue;
+            if(!physical_attack_hits(monster_dexterity(PHANTOM), player_dodge())) continue;
             roll(3);
-            armor_absorption(player_armor_rating(), 0);
             if(roll(2) || !physical_attack_hits(player_accuracy(), monster_dexterity(PHANTOM))) continue;
             game.random_state = seed; break;
         }
@@ -643,9 +641,8 @@ void prepare(Case scenario, Terrain terrain, ItemType item)
         if(scenario!=Case::arrow_empty) {
             add_monster(0,{36,16},GOBLIN,scenario==Case::arrow_kill ? 1 : 100);
             for(uint16_t seed=1;;++seed) {
-                uint16_t state=seed;
-                uint8_t accuracy=player_ranged_accuracy(LONG_BOW);
-                if((next_random(state) % (accuracy*2+monster_dexterity(GOBLIN)+1) >= monster_dexterity(GOBLIN)) ==
+                game.random_state=seed;
+                if(physical_attack_hits(player_ranged_accuracy(), monster_dexterity(GOBLIN)) ==
                    (scenario!=Case::arrow_miss)) { game.random_state=seed; break; }
             }
         }
@@ -670,7 +667,7 @@ void prepare(Case scenario, Terrain terrain, ItemType item)
     if(scenario == Case::awareness_1 || scenario == Case::awareness_3 ||
        scenario == Case::awareness_4 || scenario == Case::awareness_6) {
         for(auto& m:game.monsters) if(m.type) m.state=0;
-        game.offhand_slot=game.amulet_slot=NONE;
+        game.offhand_slot=game.helm_slot=game.boots_slot=game.amulet_slot=NONE;
         if(scenario != Case::awareness_1) {
             game.inventory[15]={uint8_t(scenario==Case::awareness_3 ? TORCH : LANTERN),255};
             game.offhand_slot=15;

@@ -8,11 +8,11 @@ void require(bool, const char*);
 
 void check_monster_awareness()
 {
-    static_assert(sizeof(Monster)==8 && offsetof(Game,see_invisible)==844 + 4*(GROUND_ITEMS-16) + 2*(INVENTORY-16) && SAVE_VERSION==34);
-    game={}; session={}; game.valid=1; game.version=SAVE_VERSION;
+    static_assert(sizeof(Monster)==8 && offsetof(Game,see_invisible)==844 + 4*(GROUND_ITEMS-16) + 2*(INVENTORY-16) && SAVE_VERSION==35);
+    game={}; game.helm_slot=game.boots_slot=NONE; session={}; game.valid=1; game.version=SAVE_VERSION;
     game.hp=game.max_hp=100; game.hunger=255; game.speed=4;
     game.player={10,10}; game.random_state=123; game.strength=4; game.dexterity=4;
-    game.weapon_slot=game.armor_slot=game.offhand_slot=game.amulet_slot=NONE;
+    game.weapon_slot=game.armor_slot=game.offhand_slot=game.helm_slot=game.boots_slot=game.amulet_slot=NONE;
     game.ring_slots[0]=game.ring_slots[1]=NONE;
     auto senses=[&](uint8_t type, uint8_t x, uint8_t y) {
         Monster m={{x,y},type,monster_health(type),0,{0,0},0};
@@ -41,7 +41,7 @@ void check_monster_awareness()
         require(!senses(ORC,12,10),"wall did not block awareness");
         carve(11,10);
     }
-    game.offhand_slot=game.amulet_slot=NONE;
+    game.offhand_slot=game.helm_slot=game.boots_slot=game.amulet_slot=NONE;
     require(senses(DRAGON,14,10) && !senses(DRAGON,15,10),"dragon dark sensing");
     require(senses(PHANTOM,13,10) && !senses(PHANTOM,14,10),"phantom dark sensing");
     require(senses(LORD,16,10),"Lord dark sensing");

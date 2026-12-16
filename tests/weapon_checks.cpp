@@ -12,14 +12,16 @@ using namespace rogue;
 void require(bool condition, const char* reason);
 static constexpr unsigned SAMPLES = 100000;
 
-struct WeaponCase { uint8_t type, minimum, maximum; int8_t accuracy; };
+struct WeaponCase { uint8_t type, minimum, maximum; };
 static constexpr WeaponCase weapons[] = {
-    {DAGGER, 1, 4, 2}, {SPEAR, 2, 5, 1}, {LONG_SWORD, 2, 6, 0},
-    {MACE, 3, 7, -1}, {TWO_HANDED_SWORD, 4, 8, -2}, {SHORT_BOW, 1, 2, -2}, {LONG_BOW, 1, 2, -2},
-    {STORMBRINGER, 6, 10, 2}, {GLASS_SWORD, 8, 14, 4}, {HAMMER_OF_RUIN, 6, 10, 1}
+    {DAGGER, 1, 2}, {SPEAR, 2, 5}, {LONG_SWORD, 3, 6},
+    {MACE, 3, 5}, {TWO_HANDED_SWORD, 4, 8}, {SHORT_BOW, 1, 2}, {LONG_BOW, 1, 2},
+    {STORMBRINGER, 5, 8}, {GLASS_SWORD, 10, 14}, {HAMMER_OF_RUIN, 6, 9}
 };
-static constexpr uint8_t armors[] = {
-    LEATHER_ARMOR, RING_MAIL, SCALE_MAIL, CHAIN_MAIL, SPLINT_MAIL, PLATE_MAIL, DRAGONHIDE, TITAN_PLATE
+struct ArmorCase { uint8_t type, defense; int8_t dodge; };
+static constexpr ArmorCase armors[] = {
+    {LEATHER_ARMOR, 1, 2}, {RING_MAIL, 2, 1}, {SCALE_MAIL, 3, 0}, {CHAIN_MAIL, 3, 1},
+    {SPLINT_MAIL, 4, 0}, {PLATE_MAIL, 5, -2}, {DRAGONHIDE, 4, 1}, {TITAN_PLATE, 7, -2}
 };
 static constexpr uint8_t equipment_types[] = {
     DAGGER, SPEAR, LONG_SWORD, MACE, TWO_HANDED_SWORD, SHORT_BOW, LONG_BOW,
@@ -34,162 +36,58 @@ static bool expected_weapon(uint8_t type)
 
 static bool expected_armor(uint8_t type)
 {
-    for(uint8_t armor : armors) if(armor == type) return true;
+    for(const auto& armor : armors) if(armor.type == type) return true;
     return false;
 }
 
-static uint8_t expected_rating(uint8_t type)
+static uint8_t expected_defense(uint8_t type)
 {
-    if(type == DRAGONHIDE) return 7;
-    if(type == TITAN_PLATE) return 12;
-    for(unsigned i = 0; i < sizeof armors; ++i)
-        if(armors[i] == type) return static_cast<uint8_t>(i + 1);
+    for(const auto& armor : armors) if(armor.type == type) return armor.defense;
     return 0;
 }
 
 static void check_equipment_definitions_and_ranges()
 {
     static_assert(LONG_SWORD == POTION_LAST + 1 && WEAPON_LAST - WEAPON_FIRST + 1 == 10 &&
-                  PLATE_MAIL - CHAIN_MAIL + 1 == 6 &&
+                  PLATE_MAIL - CHAIN_MAIL + 1 == 6 && HELM_LAST - HELM_FIRST + 1 == 5 &&
+                  BOOTS_LAST - BOOTS_FIRST + 1 == 5 && RELIC_LAST - RELIC_FIRST + 1 == 6 &&
                   POTION_COUNT == 20 && RING_COUNT == 11 && AMULET_COUNT == 12 &&
                   SCROLL_COUNT == 16 && WAND_COUNT == 9,
                   "item groups are no longer contiguous or changed size");
     for(const auto& weapon : weapons) {
         WeaponDefinition definition = weapon_definition(weapon.type);
         require(definition.minimum_damage == weapon.minimum &&
-                definition.maximum_damage == weapon.maximum && definition.accuracy == weapon.accuracy,
-                "weapon definition differs from the mundane roster");
-        for(int8_t enchant = -5; enchant <= 5; ++enchant) {
-            for(unsigned seed = 1; seed <= 2048; ++seed) {
-                game.random_state = static_cast<uint16_t>(seed);
-                Item item = make_equipment(weapon.type, enchant);
-                uint8_t damage = weapon_damage_roll(definition.minimum_damage,
-                    definition.maximum_damage, equipment_enchant(item));
-                require(damage >= weapon.minimum && damage <= weapon.maximum &&
-                        weapon_definition(item.type).accuracy == weapon.accuracy,
-                        "enchantment changed weapon damage bounds or accuracy");
-            }
-        }
+                definition.maximum_damage == weapon.maximum,
+                "weapon definition differs from the roster");
     }
-    for(uint8_t type : armors) {
-        uint8_t rating = expected_rating(type);
-        require(armor_definition(type).rating == rating, "armor definition differs from the mundane roster");
-        for(int8_t enchant = -5; enchant <= 5; ++enchant) {
-            for(unsigned seed = 1; seed <= 2048; ++seed) {
-                game.random_state = static_cast<uint16_t>(seed);
-                Item item = make_equipment(type, enchant);
-                uint8_t absorbed = armor_absorption(armor_definition(item.type).rating,
-                    equipment_enchant(item));
-                require(absorbed >= rating / 2 && absorbed <= rating &&
-                        armor_definition(item.type).rating == rating,
-                        "enchantment changed armor rating or absorption bounds");
-            }
-        }
+    for(const auto& armor : armors) {
+        const GearDefinition definition = gear_definition(armor.type);
+        require(definition.defense == armor.defense && definition.dodge == armor.dodge,
+                "armor definition differs from the roster");
     }
-}
-
-static unsigned weapon_sample(int8_t enchant, bool print)
-{
-    unsigned counts[5] = {}, total = 0;
-    game.random_state = 0x1234;
-    for(unsigned i = 0; i < SAMPLES; ++i) {
-        WeaponDefinition sword = weapon_definition(LONG_SWORD);
-        uint8_t damage = weapon_damage_roll(sword.minimum_damage, sword.maximum_damage, enchant);
-        require(damage >= 2 && damage <= 6, "enchantment changed sword capability");
-        total += damage;
-        ++counts[damage - 2];
-    }
-    require(counts[4] < SAMPLES && counts[0] < SAMPLES,
-            "capped enchantment made weapon damage deterministic");
-    if(print)
-        std::printf("sword 2..6 enchant %+d: mean %.4f; damage 2..6: %u %u %u %u %u\n",
-                    enchant, double(total) / SAMPLES,
-                    counts[0], counts[1], counts[2], counts[3], counts[4]);
-    return total;
-}
-
-void print_weapon_distributions()
-{
-    for(int8_t enchant = -5; enchant <= 5; ++enchant)
-        weapon_sample(enchant, true);
 }
 
 static void check_weapon_math()
 {
-    for(uint16_t seed = 1; seed <= 200; ++seed) {
-        for(int8_t enchant : {-5, 0, 5}) {
-            game.random_state = seed;
-            uint8_t expected = biased_range_roll(2, 6, enchant);
-            uint16_t state = game.random_state;
-            game.random_state = seed;
-            require(weapon_damage_roll(2, 6, enchant) == expected && game.random_state == state,
-                    "weapon wrapper changed the shared biased roll");
-            game.random_state = seed;
-            expected = biased_range_roll(3, 6, enchant);
-            state = game.random_state;
-            game.random_state = seed;
-            require(armor_absorption(6, enchant) == expected && game.random_state == state,
-                    "armor wrapper changed the shared biased roll");
-        }
-    }
-    unsigned totals[11];
-    for(int8_t enchant = -5; enchant <= 5; ++enchant)
-        totals[enchant + 5] = weapon_sample(enchant, false);
-    for(unsigned i = 1; i < 11; ++i)
-        require(totals[i] > totals[i - 1], "weapon enchantment did not improve mean");
-    require(totals[5] > 397000 && totals[5] < 403000 &&
-            totals[6] > 477000 && totals[6] < 483000 &&
-            totals[7] > 517000 && totals[7] < 523000,
-            "weapon means differ from repeated uniform rolls");
-    require(totals[6] - totals[5] > totals[7] - totals[6] &&
-            totals[7] - totals[6] > totals[8] - totals[7] &&
-            totals[5] - totals[4] > totals[4] - totals[3] &&
-            totals[4] - totals[3] > totals[3] - totals[2],
-            "positive or negative weapon enchantment lacks diminishing returns");
-    for(unsigned i = 0; i < 5; ++i)
-        require(totals[i] + totals[10 - i] > 795000 &&
-                totals[i] + totals[10 - i] < 805000,
-                "weapon disadvantage is not symmetric with advantage");
-
-    // All initial RNG states cover the endpoints even at the effective cap.
-    for(int8_t enchant : {-5, -2, 0, 2, 5}) {
-        bool saw_min = false, saw_max = false;
-        for(unsigned seed = 1; seed <= 65535; ++seed) {
-            game.random_state = static_cast<uint16_t>(seed);
-            uint8_t damage = weapon_damage_roll(2, 6, enchant);
-            require(damage >= 2 && damage <= 6, "sword roll escaped fixed bounds");
-            saw_min |= damage == 2;
-            saw_max |= damage == 6;
-        }
-        require(saw_min && saw_max, "enchantment removed an inherent weapon endpoint");
-    }
-    for(int8_t enchant : {-5, 5}) {
-        game.random_state = 0x9876;
-        uint8_t damage = weapon_damage_roll(2, 6, enchant);
-        uint16_t state = game.random_state;
-        game.random_state = 0x9876;
-        require(weapon_damage_roll(2, 6, enchant < 0 ? -128 : 127) == damage &&
-                game.random_state == state, "weapon enchantment cap changed roll count");
-    }
     for(unsigned i = 0; i < 10000; ++i) {
-        uint8_t unarmed = weapon_damage_roll(UNARMED_MIN_DAMAGE, UNARMED_MAX_DAMAGE, 0);
+        uint8_t unarmed = weapon_damage_roll(UNARMED_MIN_DAMAGE, UNARMED_MAX_DAMAGE);
         require(unarmed >= 1 && unarmed <= 3, "unarmed roll escaped its range");
-        weapon_damage_roll(0, 255, 5); // The full byte range must not call roll(0).
-        require(weapon_damage_roll(250, 255, -5) >= 250,
-                "high damage range wrapped");
+        require(weapon_damage_roll(1, 255) >= 1, "widest weapon range failed");
+        require(weapon_damage_roll(250, 255) >= 250, "high damage range wrapped");
     }
-    require(weapon_damage_roll(20, 12, 5) == 12 &&
-            weapon_damage_roll(255, 255, -128) == 255,
+    require(weapon_damage_roll(20, 12) == 12 && weapon_damage_roll(255, 255) == 255,
             "invalid or constant damage range handling changed");
     for(unsigned damage = 0; damage <= 255; ++damage) {
         for(unsigned strength = 0; strength <= 255; ++strength) {
-            int expected = static_cast<int>(damage) + strength_damage_bonus(strength);
-            if(expected < 1) expected = 1;
-            if(expected > 255) expected = 255;
-            uint16_t state = game.random_state;
-            require(physical_raw_damage(damage, strength) == expected &&
-                    game.random_state == state,
-                    "STR did not modify the completed weapon roll independently");
+            for(int8_t enchant : {-3, 0, 3}) {
+                int expected = static_cast<int>(damage) + strength_damage_bonus(strength) + enchant;
+                if(expected < 1) expected = 1;
+                if(expected > 255) expected = 255;
+                uint16_t state = game.random_state;
+                require(physical_raw_damage(damage, strength, enchant) == expected &&
+                        game.random_state == state,
+                        "STR and enchantment are not flat additions to the weapon roll");
+            }
         }
     }
 }
@@ -198,7 +96,8 @@ static void check_equipment_encoding()
 {
     for(unsigned type = 0; type <= 255; ++type) {
         require(is_weapon(type) == expected_weapon(type) && is_armor(type) == expected_armor(type) &&
-                is_equipment(type) == (expected_weapon(type) || expected_armor(type) || is_shield(type)),
+                is_equipment(type) == (expected_weapon(type) || expected_armor(type) || is_shield(type) ||
+                                       is_helm(type) || is_boots(type)),
                 "equipment predicates classify unrelated item types");
         if(is_equipment(type))
             require(inventory_group(type) == (is_weapon(type) ? WEAPONS : is_shield(type) ? OFFHANDS : ARMORS),
@@ -214,11 +113,10 @@ static void check_equipment_encoding()
             require(decoded == equipment_enchant(armor) &&
                     decoded >= -MAX_EQUIPMENT_ENCHANT && decoded <= MAX_EQUIPMENT_ENCHANT,
                     "equipment types decode enchantment differently or outside the cap");
-            require(armor_definition(armor.type).rating == 4 && armor_definition(sword.type).rating == 0,
+            require(gear_definition(armor.type).defense == 3 && gear_definition(sword.type).defense == 0,
                     "instance info changed inherent armor capability");
             WeaponDefinition definition = weapon_definition(sword.type);
-            require(definition.minimum_damage == 2 && definition.maximum_damage == 6 &&
-                    definition.accuracy == 0,
+            require(definition.minimum_damage == 3 && definition.maximum_damage == 6,
                     "instance info changed inherent weapon capability");
             set_equipment_enchant(sword, enchant);
             set_equipment_enchant(armor, enchant);
@@ -241,33 +139,33 @@ static void check_equipment_encoding()
             require(item.type == type && item.info == baseline.info,
                     "equipment subtype changed instance encoding or flags");
         }
-        for(int8_t enchant = -5; enchant <= 5; ++enchant) {
+        for(int8_t enchant = -3; enchant <= 3; ++enchant) {
             for(uint8_t flags : {uint8_t(0), ITEM_CURSED, ITEM_IDENTIFIED,
                                  uint8_t(ITEM_CURSED | ITEM_IDENTIFIED)}) {
                 Item item = make_equipment(type, enchant);
                 item.info |= flags;
                 require(equipment_enchant(item) == enchant &&
                         (item.info & ~ITEM_VALUE_MASK) == flags &&
-                        armor_definition(item.type).rating == expected_rating(type),
+                        gear_definition(item.type).defense == expected_defense(type),
                         "equipment enchantment/flags changed inherent capability");
                 set_equipment_enchant(item, -128);
-                require(equipment_enchant(item) == -5 &&
+                require(equipment_enchant(item) == -3 &&
                         (item.info & ~ITEM_VALUE_MASK) == flags,
                         "negative enchant cap changed equipment flags");
                 set_equipment_enchant(item, 127);
-                require(equipment_enchant(item) == 5 &&
+                require(equipment_enchant(item) == 3 &&
                         (item.info & ~ITEM_VALUE_MASK) == flags &&
-                        armor_definition(item.type).rating == expected_rating(type),
+                        gear_definition(item.type).defense == expected_defense(type),
                         "positive enchant cap changed equipment capability or flags");
             }
         }
     }
     WeaponDefinition sword = weapon_definition(LONG_SWORD);
     WeaponDefinition unarmed = weapon_definition(NO_ITEM);
-    require(sword.minimum_damage == 2 && sword.maximum_damage == 6 && sword.accuracy == 0 &&
-            unarmed.minimum_damage == 1 && unarmed.maximum_damage == 3 && unarmed.accuracy == 0,
-            "weapon type definitions lost inherent damage or accuracy");
-    require(armor_definition(FOOD).rating == 0 && equipment_enchant({FOOD, 63}) == 0,
+    require(sword.minimum_damage == 3 && sword.maximum_damage == 6 &&
+            unarmed.minimum_damage == 1 && unarmed.maximum_damage == 3,
+            "weapon type definitions lost inherent damage");
+    require(gear_definition(FOOD).defense == 0 && equipment_enchant({FOOD, 63}) == 0,
             "non-equipment acquired combat stats");
 }
 
@@ -275,7 +173,7 @@ static void equipment_fixture()
 {
     start_new(0x1234);
     std::memset(game.monsters, 0, sizeof game.monsters);
-    std::memset(game.inventory, 0, sizeof game.inventory); game.offhand_slot = NONE;
+    std::memset(game.inventory, 0, sizeof game.inventory); game.offhand_slot = game.helm_slot = game.boots_slot = NONE;
     std::memset(game.ground, 0, sizeof game.ground);
     game.hunger = 255;
 }
@@ -290,22 +188,24 @@ static void check_equipment_actions()
         game.ring_slots[0] = 1;
         game.ring_slots[1] = 2;
         game.weapon_slot = 0;
-        for(int8_t enchant = -5; enchant <= 5; ++enchant) {
+        for(int8_t enchant = -3; enchant <= 3; ++enchant) {
             game.inventory[0] = make_equipment(weapon.type, enchant);
-            require(player_accuracy() == game.dexterity + 2 + 2 + weapon.accuracy + 3,
-                    "live accuracy omitted weapon type or included enchantment");
+            require(player_accuracy() == game.dexterity + 2 + 2 + 3,
+                    "live accuracy depended on the weapon or its enchantment");
             game.inventory[0].info |= ITEM_CURSED;
-            require(player_accuracy() == game.dexterity + 2 + 2 + weapon.accuracy + 3,
-                    "weapon curse changed inherent accuracy");
+            require(player_accuracy() == game.dexterity + 2 + 2 + 3,
+                    "weapon curse changed accuracy");
         }
     }
-    for(uint8_t type : armors) {
+    for(const auto& armor : armors) {
         equipment_fixture();
         game.armor_slot = 0;
-        for(int8_t enchant = -5; enchant <= 5; ++enchant) {
-            game.inventory[0] = make_equipment(type, enchant);
-            require(player_armor_rating() == expected_rating(type) && player_armor_enchant() == enchant,
-                    "live armor rating or enchantment ignored the subtype definition");
+        for(int8_t enchant = -3; enchant <= 3; ++enchant) {
+            game.inventory[0] = make_equipment(armor.type, enchant);
+            const int expected = armor.defense + enchant;
+            require(player_defense() == (expected < 0 ? 0 : expected) &&
+                    player_dodge() == game.dexterity + armor.dodge,
+                    "live Defense or Dodge ignored the armor definition");
         }
     }
     for(uint8_t type : equipment_types) {
@@ -321,7 +221,7 @@ static void check_equipment_actions()
                 "negative non-cursed equipment was not replaceable/removable");
     }
     for(uint8_t type : equipment_types) {
-        for(int8_t enchant : {-5, 0, 5}) {
+        for(int8_t enchant : {-3, 0, 3}) {
             equipment_fixture();
             game.inventory[0] = make_equipment(type, enchant);
             game.inventory[0].info |= ITEM_CURSED;
@@ -337,25 +237,25 @@ static void check_equipment_actions()
             require(use_inventory(1, 0) && !item_is_cursed(game.inventory[0]) &&
                     game.inventory[0].type == type &&
                     equipment_enchant(game.inventory[0]) == enchant &&
-                    (!is_armor(type) || armor_definition(game.inventory[0].type).rating == expected_rating(type)),
+                    (!is_armor(type) || gear_definition(game.inventory[0].type).defense == expected_defense(type)),
                     "remove curse changed positive, zero or negative enchantment");
             game.inventory[0].info |= ITEM_CURSED;
             for(unsigned scroll = 0; scroll < 12; ++scroll) {
                 game.inventory[1] = {SCROLL_ENCHANT, 1};
-                int8_t expected = enchant < 5 ? ++enchant : 5;
+                int8_t expected = enchant < 3 ? ++enchant : 3;
                 require(use_inventory(1, 0) &&
                         game.inventory[0].type == type &&
                         game.inventory[1].type == NO_ITEM &&
                         equipment_enchant(game.inventory[0]) == expected &&
                         item_is_cursed(game.inventory[0]) &&
                         item_is_identified(game.inventory[0]) &&
-                        (!is_armor(type) || armor_definition(game.inventory[0].type).rating == expected_rating(type)),
+                        (!is_armor(type) || gear_definition(game.inventory[0].type).defense == expected_defense(type)),
                         "enchant scroll changed capability/curse or failed to saturate");
             }
             game.inventory[1] = {SCROLL_REMOVE_CURSE, 1};
             require(use_inventory(1, 0) && !item_is_cursed(game.inventory[0]) &&
-                    equipment_enchant(game.inventory[0]) == 5 &&
-                    (!is_armor(type) || armor_definition(game.inventory[0].type).rating == expected_rating(type)),
+                    equipment_enchant(game.inventory[0]) == 3 &&
+                    (!is_armor(type) || gear_definition(game.inventory[0].type).defense == expected_defense(type)),
                     "remove curse changed equipment enchantment or rating");
             require(use_inventory(2), "remove curse did not permit equipment replacement");
         }
@@ -372,7 +272,7 @@ static void check_equipment_actions()
     }
 
     for(uint8_t type : equipment_types) {
-        for(int8_t enchant : {-5, 0, 5}) {
+        for(int8_t enchant : {-3, 0, 3}) {
             equipment_fixture();
             Item item = make_equipment(type, enchant);
             item.info |= ITEM_CURSED | ITEM_IDENTIFIED;
@@ -391,7 +291,7 @@ static void check_equipment_actions()
     game.inventory[0].info |= ITEM_CURSED;
     game.inventory[1] = {SCROLL_REMOVE_CURSE, 1};
     require(use_inventory(1, 0) && !item_is_cursed(game.inventory[0]) &&
-            equipment_enchant(game.inventory[0]) == -3 && armor_definition(game.inventory[0].type).rating == 4,
+            equipment_enchant(game.inventory[0]) == -3 && gear_definition(game.inventory[0].type).defense == 3,
             "remove curse erased a negative enchantment");
 }
 
@@ -438,7 +338,8 @@ static void check_generated_equipment()
                 int8_t enchant = equipment_enchant(item);
                 require(enchant >= -2 && enchant <= 2 && !item_is_identified(item) &&
                         (item.info & ITEM_VALUE_MASK) == enchant + MAX_EQUIPMENT_ENCHANT &&
-                        armor_definition(item.type).rating == expected_rating(item.type),
+                        (is_shield(item.type) || is_helm(item.type) || is_boots(item.type) ||
+                         gear_definition(item.type).defense == expected_defense(item.type)),
                         "generated equipment violates instance state or type capability");
                 ++counts[is_weapon(item.type) ? 0 : 1][enchant + 2][item_is_cursed(item) ? 1 : 0];
                 ++depth_counts[floor][is_weapon(item.type) ? 0 : 1][enchant + 2];
@@ -470,13 +371,14 @@ static void check_generated_equipment()
                     "equipment curse probability depends on enchantment");
         }
     }
-    // Category weights out of 87 before postprocessing; books are replacements.
-    const unsigned category_weights[] = {8, generation::AMMO_WEIGHT, 8, 15, 2, 2, 4, 20, 8, 0, generation::FOOD_WEIGHT};
+    // Category weights out of 91 before postprocessing; books are replacements.
+    // The armor group is body armor 6, helms 3 and boots 3.
+    const unsigned category_weights[] = {8, generation::AMMO_WEIGHT, 12, 15, 2, 2, 4, 20, 8, 0, generation::FOOD_WEIGHT};
     require(!category_counts[SPELLBOOKS], "ordinary item source generated spellbooks");
     for(unsigned category = 0; category < sizeof category_weights / sizeof category_weights[0]; ++category) {
         if(!category_weights[category]) continue;
-        require(category_counts[category] * 8700 > generated * (category_weights[category] * 100 - 110) &&
-                category_counts[category] * 8700 < generated * (category_weights[category] * 100 + 110),
+        require(category_counts[category] * 9100 > generated * (category_weights[category] * 100 - 110) &&
+                category_counts[category] * 9100 < generated * (category_weights[category] * 100 + 110),
                 "subtype generation changed overall loot category probability");
     }
     for(unsigned subtype = 0; subtype < sizeof equipment_types; ++subtype) {

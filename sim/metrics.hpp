@@ -99,7 +99,7 @@ struct FloorMetrics {
     std::string archetype;
     int floor_tiles=0, major_features=0, corridors=0, loops=0, open_connections=0;
     std::array<uint8_t,16> families{};
-    std::array<ItemMetrics, rogue::SPELLBOOK+1> items{};
+    std::array<ItemMetrics, rogue::ITEM_TYPE_COUNT> items{};
     std::array<MonsterMetrics, rogue::MONSTER_TYPES> monsters{};
     uint64_t turns=0, actions=0, kills=0, damage_taken=0, damage_dealt=0,
         pickups=0, consumables=0;
@@ -117,7 +117,7 @@ struct RunMetrics {
     int xp=0, final_hunger=0, score=0, deepest=0, final_floor=0, level=0, hp=0, max_hp=0,
         floors_entered=0, floors_exited=0;
     bool has_yendor=false, stuck=false, lord_killed=false;
-    std::array<ItemMetrics, rogue::SPELLBOOK+1> items{};
+    std::array<ItemMetrics, rogue::ITEM_TYPE_COUNT> items{};
     std::array<MonsterMetrics, rogue::MONSTER_TYPES> monsters{};
     std::vector<FloorMetrics> floors;
     std::vector<Intervention> interventions;
@@ -209,7 +209,7 @@ struct Collector {
     std::array<size_t, rogue::GROUND_ITEMS> ground_wands{};
     std::vector<uint8_t> wand_flags{0};
     std::shared_ptr<const Experiment> experiment;
-    std::array<ItemMetrics, rogue::SPELLBOOK+1> entry_items{};
+    std::array<ItemMetrics, rogue::ITEM_TYPE_COUNT> entry_items{};
     std::array<MonsterMetrics, rogue::MONSTER_TYPES> entry_monsters{};
     uint8_t pickup_slot=rogue::NONE, drop_slot=rogue::NONE;
     size_t new_wand();

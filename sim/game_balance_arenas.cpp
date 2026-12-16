@@ -29,7 +29,7 @@ int main(int argc,char** argv) {
             game.level=uint8_t(4+gear*4); game.hp=game.max_hp=uint8_t(24+gear*12);
             game.hunger=240; game.speed=4; game.strength=uint8_t(5+gear); game.dexterity=uint8_t(4+gear);
             game.weapon_slot=0; game.armor_slot=1;
-            game.offhand_slot=game.amulet_slot=game.ring_slots[0]=game.ring_slots[1]=NONE;
+            game.offhand_slot=game.helm_slot=game.boots_slot=game.amulet_slot=game.ring_slots[0]=game.ring_slots[1]=NONE;
             game.inventory[0]=make_equipment(gear==0 ? DAGGER : gear==1 ? LONG_SWORD : TWO_HANDED_SWORD,0);
             game.inventory[1]=make_equipment(gear==0 ? LEATHER_ARMOR : gear==1 ? CHAIN_MAIL : PLATE_MAIL,0);
             std::memset(game.walls,255,sizeof game.walls);

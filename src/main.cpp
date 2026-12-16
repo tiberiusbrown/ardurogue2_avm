@@ -28,6 +28,15 @@ extern "C" int main()
 #endif
     ui.dirty = true;
     render();
+#if !defined(ARDUROGUE2_BENCH)
+    // The A press that launched the game from the bootloader is not input:
+    // wait until the button has stayed up long enough to have settled.
+    for(uint16_t released = static_cast<uint16_t>(avm_millis());
+        static_cast<uint16_t>(avm_millis() - released) < 20;) {
+        if(avm_buttons() & AVM_BUTTON_A) released = static_cast<uint16_t>(avm_millis());
+        avm_idle();
+    }
+#endif
 
     for(;;) {
         // Sleep until an interrupt, then process button edges or a held repeat.

@@ -16,7 +16,7 @@ struct SeenPosition {
     bool operator!=(SeenPosition b) const { return !(*this==b); }
 };
 enum class Terrain : uint8_t { Unknown, Floor, Wall, ClosedDoor, OpenDoor, Up, Down };
-enum class ItemCategory : uint8_t { None, Ammo, Food, Potion, Weapon, Armor, Amulet, Ring, Scroll, Wand, Light, Shield, Spellbook };
+enum class ItemCategory : uint8_t { None, Ammo, Food, Potion, Weapon, Armor, Amulet, Ring, Scroll, Wand, Light, Shield, Spellbook, Helm, Boots };
 struct SeenItem {
     ItemCategory category=ItemCategory::None;
     uint8_t type=0, appearance=255, quantity=0, magnitude=0, modifier=0;
@@ -53,7 +53,7 @@ struct ExplorerObservation {
     bool see_invisible=false; // Public start/expiration feedback, never a remaining timer.
     bool yendor=false, pending_pickups=false;
     uint64_t actions=0, turns=0;
-    std::array<uint8_t,6> equipped{{255,255,255,255,255,255}}; // weapon, armor, offhand, amulet, rings
+    std::array<uint8_t,8> equipped{{255,255,255,255,255,255,255,255}}; // weapon, armor, offhand, amulet, rings, helm, boots
     std::array<SeenItem,20> inventory{};
     std::array<Terrain,EXPLORER_CELLS> terrain{}; // Only current sight or explicit mechanical reveals.
     std::bitset<EXPLORER_CELLS> visible;

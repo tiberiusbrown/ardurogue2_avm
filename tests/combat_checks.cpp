@@ -10,96 +10,40 @@ void require(bool condition, const char* reason);
 
 static constexpr unsigned SAMPLES = 100000;
 
-// Native-only counters; no simulator storage or arrays enter the AVM image.
-static unsigned absorption_sample(int8_t enchant, bool print)
-{
-    unsigned counts[4] = {}, total = 0;
-    game.random_state = 0x1234;
-    for(unsigned i = 0; i < SAMPLES; ++i) {
-        uint8_t block = armor_absorption(6, enchant);
-        require(block >= 3 && block <= 6, "enchantment changed armor range");
-        total += block;
-        ++counts[block - 3];
-    }
-    for(unsigned count : counts)
-        require(count > 0, "enchantment removed a possible absorption outcome");
-    if(print)
-        std::printf("armor 6 enchant %+d: mean %.4f; blocks 3..6: %u %u %u %u\n",
-                    enchant, double(total) / SAMPLES,
-                    counts[0], counts[1], counts[2], counts[3]);
-    // Max probability is 1-(3/4)^(1+enchant), not an early 100% clamp.
-    if(enchant >= 0) {
-        const unsigned expected[] = {25000, 43750, 57813, 68359, 76270, 82202};
-        require(counts[3] + 2000 > expected[enchant] &&
-                counts[3] < expected[enchant] + 2000,
-                "armor maximum probability differs from repeated-roll design");
-    }
-    return total;
-}
-
-void print_armor_distributions()
-{
-    for(int8_t enchant = -5; enchant <= 5; ++enchant)
-        absorption_sample(enchant, true);
-    // Compare identical raw damage under old flat armor and new absorption;
-    // this quantifies the mechanic without changing monster numerical values.
-    for(uint8_t rating : {0, 1, 3, 5, 8}) {
-        unsigned total = 0;
-        game.random_state = 0x1234;
-        for(unsigned i = 0; i < SAMPLES; ++i)
-            total += physical_damage_after_armor(7, armor_absorption(rating, 0));
-        std::printf("raw 7 armor %u: flat %u; randomized mean damage %.4f\n",
-                    rating, physical_damage_after_armor(7, rating), double(total) / SAMPLES);
-    }
-}
-
 static void check_arithmetic()
 {
-    // All byte ratings, including the requested 0..6, 8 and overflow boundary.
-    for(unsigned rating = 0; rating <= 255; ++rating) {
-        for(int enchant : {-128, -5, -2, 0, 2, 5, 127}) {
-            game.random_state = 0x1234;
-            for(unsigned i = 0; i < 1000; ++i) {
-                uint8_t block = armor_absorption(rating, enchant);
-                require(block >= rating / 2 && block <= rating,
-                        "armor absorption out of theoretical range");
-            }
-        }
+    // Hit chance is 75% plus 5% per point of Aim over Dodge, within 25..95.
+    require(hit_percent(4, 4) == 75 && hit_percent(5, 4) == 80 &&
+            hit_percent(4, 5) == 70 && hit_percent(8, 4) == 95 &&
+            hit_percent(40, 0) == 95 && hit_percent(0, 10) == 25 &&
+            hit_percent(0, 84) == 25 && hit_percent(255, 255) == 75,
+            "hit chance rule changed");
+    // Weapon rolls are uniform over the printed range.
+    unsigned outcomes[5] = {};
+    game.random_state = 0x1234;
+    for(unsigned i = 0; i < SAMPLES; ++i) {
+        const uint8_t value = weapon_damage_roll(2, 6);
+        require(value >= 2 && value <= 6, "weapon roll left its range");
+        ++outcomes[value - 2];
     }
-    unsigned totals[11];
-    for(int8_t enchant = -5; enchant <= 5; ++enchant)
-        totals[enchant + 5] = absorption_sample(enchant, false);
-    require(totals[5] > 445000 && totals[5] < 455000 &&
-            totals[6] > 507000 && totals[6] < 518000 &&
-            totals[7] > 538000 && totals[7] < 550000 &&
-            totals[8] > 556000 && totals[8] < 568000,
-            "armor expected absorption differs from design");
-    for(unsigned i = 1; i < 11; ++i)
-        require(totals[i] > totals[i - 1], "enchantment did not improve mean");
-    require(totals[6] - totals[5] > totals[7] - totals[6] &&
-            totals[7] - totals[6] > totals[8] - totals[7] &&
-            totals[5] - totals[4] > totals[4] - totals[3] &&
-            totals[4] - totals[3] > totals[3] - totals[2],
-            "positive or negative enchantment lacks diminishing returns");
-    for(unsigned i = 0; i < 5; ++i) {
-        unsigned paired = totals[i] + totals[10 - i];
-        require(paired > 895000 && paired < 905000,
-                "negative enchantment distribution is not symmetric");
-    }
-    for(unsigned raw = 0; raw <= 255; ++raw)
-        for(unsigned absorbed = 0; absorbed <= 255; ++absorbed)
-            require(physical_damage_after_armor(raw, absorbed) ==
-                    (raw > absorbed ? raw - absorbed : 1),
-                    "landed physical hit damage/minimum is incorrect");
+    for(unsigned count : outcomes)
+        require(count > 19000 && count < 21000, "weapon roll is not uniform");
+    const uint16_t before = game.random_state;
+    require(weapon_damage_roll(3, 3) == 3 && game.random_state == before,
+            "fixed weapon damage consumed randomness");
     const int8_t bonuses[] = {-2, -2, -2, -1, -1, 0, 0, 1, 1, 2, 2, 3};
     for(unsigned strength = 0; strength <= 255; ++strength)
         require(strength_damage_bonus(strength) == bonuses[strength < 11 ? strength : 11],
                 "STR damage modifier mapping changed");
-    require(effective_armor_rating(6, 2) == 8 &&
-            effective_armor_rating(6, -2) == 4 &&
-            effective_armor_rating(1, -127) == 0 &&
-            effective_armor_rating(255, 127) == 255,
-            "protection rating adjustment overflowed");
+    // Enchantment is a flat addition, Defense a flat subtraction.
+    require(physical_raw_damage(4, 5) == 4 && physical_raw_damage(4, 5, 3) == 7 &&
+            physical_raw_damage(4, 5, -3) == 1 && physical_raw_damage(1, 0, -3) == 1 &&
+            physical_raw_damage(255, 11, 3) == 255, "raw damage arithmetic changed");
+    for(unsigned raw = 0; raw <= 255; ++raw)
+        for(unsigned defense = 0; defense <= 255; ++defense)
+            require(physical_damage_after_defense(raw, defense) ==
+                    (raw > defense ? raw - defense : 1),
+                    "landed physical hit damage/minimum is incorrect");
     for(unsigned damage = 0; damage <= 255; ++damage) {
         require(magic_damage_after_save(damage, true) == (damage + 1) / 2 &&
                 magic_damage_after_save(damage, false) == damage,
@@ -107,30 +51,20 @@ static void check_arithmetic()
         require(saturating_double(damage) == (damage > 127 ? 255 : damage * 2),
                 "cursed fire doubling overflowed");
     }
-    for(int8_t enchant : {-5, 5}) {
-        game.random_state = 0x9876;
-        uint8_t expected = armor_absorption(6, enchant);
-        uint16_t state = game.random_state;
-        game.random_state = 0x9876;
-        require(armor_absorption(6, enchant < 0 ? -128 : 127) == expected &&
-                game.random_state == state, "enchantment roll cap changed");
-    }
-    unsigned low_accuracy = 0, high_accuracy = 0, high_evasion = 0;
+    unsigned even = 0, sharp = 0, dodged = 0;
     unsigned saves = 0, strong_saves = 0;
     game.random_state = 0x1234;
     for(unsigned i = 0; i < SAMPLES; ++i) {
-        low_accuracy += physical_attack_hits(4, 4);
-        high_accuracy += physical_attack_hits(8, 4);
-        high_evasion += physical_attack_hits(4, 8);
+        even += physical_attack_hits(4, 4);
+        sharp += physical_attack_hits(6, 4);
+        dodged += physical_attack_hits(4, 8);
         saves += magic_save(2, 8);
         strong_saves += magic_save(8, 8);
         require(!magic_save(0, 255), "zero MR saved against magic");
-        physical_attack_hits(255, 255);
         magic_save(255, 255);
     }
-    require(low_accuracy > 68000 && low_accuracy < 70500 &&
-            high_accuracy > low_accuracy && high_evasion < low_accuracy,
-            "DEX accuracy/evasion weighting changed");
+    require(even > 74000 && even < 76000 && sharp > 84000 && sharp < 86000 &&
+            dodged > 54000 && dodged < 56000, "observed hit rates differ from rule");
     require(saves > 17000 && saves < 19500 && strong_saves > saves,
             "opposed magic save probability changed");
     require(clamp_combat_stat(-127) == 0 && clamp_combat_stat(382) == 84,
@@ -141,7 +75,7 @@ static void combat_fixture()
 {
     start_new(0x1234);
     std::memset(game.monsters, 0, sizeof game.monsters);
-    std::memset(game.inventory, 0, sizeof game.inventory); game.offhand_slot = NONE;
+    std::memset(game.inventory, 0, sizeof game.inventory); game.offhand_slot = game.helm_slot = game.boots_slot = NONE;
     std::memset(game.walls, 0, sizeof game.walls);
     game.door_count = 0;
     game.player = {10, 10};
@@ -205,13 +139,13 @@ static void check_player_pipeline()
     game.armor_slot = 0;
     game.inventory[1] = {RING_PROTECTION, 2};
     game.ring_slots[0] = 1;
-    require(player_armor_rating() == 6, "positive protection did not add rating");
+    require(player_defense() == 5, "positive protection did not add Defense");
     game.inventory[1].info |= ITEM_CURSED;
-    require(player_armor_rating() == 2, "cursed protection did not lower rating");
+    require(player_defense() == 1, "cursed protection did not lower Defense");
     game.armor_slot = NONE;
-    require(player_armor_rating() == 0, "cursed protection underflowed rating");
+    require(player_defense() == 0, "cursed protection underflowed Defense");
     game.inventory[1].info &= ~ITEM_CURSED;
-    require(player_armor_rating() == 2, "protection without armor lost its rating");
+    require(player_defense() == 2, "protection without armor lost its Defense");
     game.inventory[1] = {RING_STRENGTH, 3};
     require(player_strength() == 8, "strength ring did not modify STR");
     game.weakened = 2;
@@ -254,7 +188,7 @@ static void check_player_pipeline()
         require(game.hp == 240 - expected, "magic damage entry point ignored MR");
         game.hp = 240;
         game.dexterity = game.strength = 255;
-        game.inventory[0] = make_equipment(CHAIN_MAIL, 5);
+        game.inventory[0] = make_equipment(CHAIN_MAIL, 3);
         game.armor_slot = 0;
         game.inventory[1] = {RING_PROTECTION, 63};
         game.inventory[2] = {RING_FIRE_IMMUNITY, 1};
@@ -284,14 +218,13 @@ static void check_player_pipeline()
     }
     require(saw_save && saw_failure, "magic pipeline test did not cover both saves");
 
-    // Same seeded absorption and accuracy with other stats changed; raw damage
-    // changes only with STR/sword. These helpers are the live melee pipeline.
+    // Same seeded accuracy with other stats changed: raw damage changes only
+    // with STR and weapon, and Defense only with gear.
     for(uint16_t seed = 1; seed <= 200; ++seed) {
         combat_fixture();
         game.inventory[0] = make_equipment(CHAIN_MAIL, 0);
         game.armor_slot = 0;
-        game.random_state = seed;
-        uint8_t block = armor_absorption(player_armor_rating(), 0);
+        const uint8_t block = player_defense();
         game.random_state = seed;
         uint8_t raw = physical_raw_damage(2, player_strength());
         game.random_state = seed;
@@ -305,9 +238,7 @@ static void check_player_pipeline()
                 "STR failed to affect raw physical damage");
         game.dexterity = 12;
         game.magic_resistance = 127;
-        game.random_state = seed;
-        require(armor_absorption(player_armor_rating(), 0) == block,
-                "DEX, STR or MR affected absorption");
+        require(player_defense() == block, "DEX, STR or MR affected Defense");
         game.random_state = seed;
         uint8_t strong_raw = physical_raw_damage(2, player_strength());
         game.inventory[1] = {RING_ATTACK, 63};
@@ -358,8 +289,8 @@ static void check_live_melee()
                 game.inventory[1] = {RING_ATTACK, 4};
                 game.ring_slots[0] = 1;
             }
-            if(variant == 4) set_equipment_enchant(game.inventory[0], 5);
-            if(variant == 5) set_equipment_enchant(game.inventory[0], -5);
+            if(variant == 4) set_equipment_enchant(game.inventory[0], 3);
+            if(variant == 5) set_equipment_enchant(game.inventory[0], -3);
             move_player(1, 0);
             damage[variant] = static_cast<uint8_t>(100 - game.monsters[0].hp);
             hits[variant] += damage[variant] != 0;
@@ -394,7 +325,7 @@ static void check_live_melee()
             session.ended = false;
             game.random_state = seed;
             if(variant == 1) {
-                game.inventory[0] = make_equipment(CHAIN_MAIL, 5);
+                game.inventory[0] = make_equipment(CHAIN_MAIL, 3);
                 game.inventory[1] = {RING_PROTECTION, 63};
                 game.ring_slots[0] = 1;
                 game.armor_slot = 0;
@@ -408,11 +339,10 @@ static void check_live_melee()
                 game.magic_resistance = 127;
             }
             if(variant >= 4) {
-                game.inventory[0] = make_equipment(CHAIN_MAIL, variant == 4 ? 5 : -5);
+                game.inventory[0] = make_equipment(CHAIN_MAIL, variant == 4 ? 3 : -3);
                 game.armor_slot = 0;
-                require(player_armor_rating() == 4 &&
-                        player_armor_enchant() == (variant == 4 ? 5 : -5),
-                        "live armor confused inherent rating with enchantment");
+                require(player_defense() == (variant == 4 ? 6 : 0),
+                        "armor enchantment is not a flat change to Defense");
             }
             end_turn();
             damage[variant] = static_cast<uint8_t>(240 - game.hp);
@@ -420,13 +350,13 @@ static void check_live_melee()
         unarmored_hits += damage[0] != 0;
         evasive_hits += damage[2] != 0;
         require(damage[0] == damage[3], "STR or MR changed incoming melee damage");
-        require((damage[4] != 0) == (damage[0] != 0) &&
-                (damage[5] != 0) == (damage[0] != 0),
+        // Chain mail also grants a point of Dodge, so compare the two enchants.
+        require((damage[4] != 0) == (damage[5] != 0),
                 "armor enchantment changed physical evasion");
         high_enchant_damage += damage[4];
         low_enchant_damage += damage[5];
-        require(damage[1] == (damage[0] ? 1 : 0),
-                "live armor changed evasion or failed landed-hit minimum");
+        require(damage[1] <= (damage[0] ? 1 : 0),
+                "heavy Defense failed to hold a landed hit to 1");
         if(damage[0] && damage[2])
             require(damage[0] == damage[2], "DEX ring changed incoming damage on a hit");
     }

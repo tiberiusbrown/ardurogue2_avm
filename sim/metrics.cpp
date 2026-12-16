@@ -170,15 +170,18 @@ const char* item_name(uint8_t type) {
     static const char* names[] = {"NO_ITEM","FOOD","ARROWS","HEALING","CONFUSION","POISON","HARMING",
         "STRENGTH","DEXTERITY","PARALYSIS","SLOWING","EXPERIENCE","INVISIBILITY","BLINDNESS","SEE_INVISIBLE","EXTRA_HEALING","RESTORE_VITALITY","HASTE","LEVITATION","FIRE_RESISTANCE","FIRE","MANA_RESTORATION","FRIENDSHIP",
         "LONG_SWORD","DAGGER","SPEAR","MACE","TWO_HANDED_SWORD","SHORT_BOW","LONG_BOW","STORMBRINGER","GLASS_SWORD","HAMMER_OF_RUIN","CHAIN_MAIL","LEATHER_ARMOR",
-        "RING_MAIL","SCALE_MAIL","SPLINT_MAIL","PLATE_MAIL","DRAGONHIDE","TITAN_PLATE","CANDLE","TORCH","LANTERN","GLOWING_ORB","BUCKLER","ROUND_SHIELD","TOWER_SHIELD","YENDOR_AMULET","RING_SEE_INVISIBLE",
+        "RING_MAIL","SCALE_MAIL","SPLINT_MAIL","PLATE_MAIL","DRAGONHIDE","TITAN_PLATE",
+        "LEATHER_CAP","IRON_HELM","MINERS_HELM","HORNED_HELM","SEEING_HELM","LEATHER_BOOTS","IRON_BOOTS","SOFT_BOOTS","SPEED_BOOTS","WINGED_BOOTS",
+        "CANDLE","TORCH","LANTERN","GLOWING_ORB","BUCKLER","ROUND_SHIELD","TOWER_SHIELD","YENDOR_AMULET","RING_SEE_INVISIBLE",
         "RING_STRENGTH","RING_DEXTERITY","RING_PROTECTION","RING_FIRE_IMMUNITY","RING_ATTACK",
         "RING_SUSTENANCE","RING_INVISIBILITY","RING_REPRISAL","RING_HUNT","RING_ILLUMINATION","AMULET_SPEED","AMULET_CLARITY","AMULET_CONSERVATION",
         "AMULET_REGENERATION","AMULET_VAMPIRE","AMULET_IRONBLOOD","AMULET_VITALITY","AMULET_WISDOM","AMULET_PHOENIX_HEART","AMULET_HEART_OF_GIANT","AMULET_BRILLIANCE","AMULET_MEDITATION",
         "SCROLL_IDENTIFY","SCROLL_ENCHANT","SCROLL_REMOVE_CURSE","SCROLL_TELEPORT","SCROLL_MAPPING",
         "SCROLL_FEAR","SCROLL_TORMENT","SCROLL_MASS_CONFUSE","SCROLL_MASS_POISON","SCROLL_HOLD_MONSTER","SCROLL_DETECT_TRAPS","SCROLL_SUMMONING","SCROLL_MASS_TELEPORT","SCROLL_FIRE","SCROLL_DETECT_OBJECTS","SCROLL_TAMING","WAND_FORCE",
-        "WAND_TELEPORT","WAND_DIGGING","WAND_FIRE","WAND_STRIKING","WAND_ICE","WAND_POLYMORPH","WAND_LIGHTNING","WAND_DOMINATION","SPELLBOOK"};
-    static_assert(sizeof(names)/sizeof(*names) == rogue::SPELLBOOK+1, "item names changed");
-    return type <= rogue::SPELLBOOK ? names[type] : "INVALID";
+        "WAND_TELEPORT","WAND_DIGGING","WAND_FIRE","WAND_STRIKING","WAND_ICE","WAND_POLYMORPH","WAND_LIGHTNING","WAND_DOMINATION","SPELLBOOK",
+        "ELIXIR_OF_LIFE","TITANS_BLOOD","SCROLL_ANNIHILATION","SCROLL_STASIS","WAND_DEATH","WAND_STORMS"};
+    static_assert(sizeof(names)/sizeof(*names) == rogue::ITEM_TYPE_COUNT, "item names changed");
+    return type < rogue::ITEM_TYPE_COUNT ? names[type] : "INVALID";
 }
 const char* monster_name(uint8_t type) {
     static const char* names[] = {"NO_MONSTER","BAT","SNAKE","RATTLESNAKE","ZOMBIE","GOBLIN",
@@ -321,7 +324,8 @@ void Collector::enter_floor() {
     f.entry_dexterity=rogue::player_dexterity();
     // Exactly end_turn's effective enemy-turn budget (no separate speed model).
     f.entry_speed=rogue::player_speed_cost(); f.entry_hunger=g.hunger;
-    f.entry_armor_rating=rogue::player_armor_rating(); f.entry_armor_enchant=rogue::player_armor_enchant();
+    f.entry_armor_rating=rogue::player_defense();
+    if(g.armor_slot<rogue::INVENTORY) f.entry_armor_enchant=rogue::equipment_enchant(g.inventory[g.armor_slot]);
     if(g.weapon_slot<rogue::INVENTORY) {
         auto i=g.inventory[g.weapon_slot]; f.entry_weapon_type=i.type; f.entry_weapon_enchant=rogue::equipment_enchant(i);
     }
@@ -601,7 +605,8 @@ void Collector::handle(EventKind k, uint8_t index, uint8_t type, uint16_t amount
             if(rogue::is_bow(weapon)) ++data.ranged.bow_turns;
         }
         if(!data.floors.empty()) ++data.floors.back().turns;
-        if(enabled) for(uint8_t s : {rogue::game.weapon_slot,rogue::game.armor_slot,rogue::game.offhand_slot,rogue::game.amulet_slot,
+        if(enabled) for(uint8_t s : {rogue::game.weapon_slot,rogue::game.armor_slot,rogue::game.helm_slot,rogue::game.boots_slot,
+            rogue::game.offhand_slot,rogue::game.amulet_slot,
                                    rogue::game.ring_slots[0],rogue::game.ring_slots[1]})
             if(s < rogue::INVENTORY) ++data.items[rogue::game.inventory[s].type].turns_equipped;
         return;
@@ -708,7 +713,7 @@ void Collector::handle(EventKind k, uint8_t index, uint8_t type, uint16_t amount
     case EventKind::LightningDamage:
         if(cause==Cause::Spell && cause_type<rogue::SPELL_COUNT) {
             auto& s=data.spells[cause_type]; (detail ? s.chained_damage : s.direct_damage)+=amount;
-        } else if(cause==Cause::Item && cause_type<=rogue::SPELLBOOK) {
+        } else if(cause==Cause::Item && cause_type<rogue::ITEM_TYPE_COUNT) {
             auto& i=data.items[cause_type]; (detail ? i.chained_damage : i.direct_damage)+=amount;
             if(f) { auto& v=f->items[cause_type]; (detail ? v.chained_damage : v.direct_damage)+=amount; }
         } break;
@@ -808,7 +813,7 @@ void Collector::handle(EventKind k, uint8_t index, uint8_t type, uint16_t amount
             data.spells[cause_type].damage+=amount;
             if(f) f->magic.spells[cause_type].damage+=amount;
         }
-        if(cause==Cause::Item && cause_type<=rogue::SPELLBOOK) {
+        if(cause==Cause::Item && cause_type<rogue::ITEM_TYPE_COUNT) {
             data.items[cause_type].damage+=amount;
             if(f) f->items[cause_type].damage+=amount;
         }
@@ -821,7 +826,7 @@ void Collector::handle(EventKind k, uint8_t index, uint8_t type, uint16_t amount
             ++data.spells[cause_type].kills;
             if(f) ++f->magic.spells[cause_type].kills;
         }
-        if(cause==Cause::Item && cause_type<=rogue::SPELLBOOK) {
+        if(cause==Cause::Item && cause_type<rogue::ITEM_TYPE_COUNT) {
             ++data.items[cause_type].kills;
             if(f) ++f->items[cause_type].kills;
         }

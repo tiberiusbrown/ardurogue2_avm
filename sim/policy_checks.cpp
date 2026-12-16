@@ -10,7 +10,7 @@ using namespace sim;
 using namespace rogue;
 void check(bool condition, const char* message) { if(!condition) throw std::runtime_error(message); }
 void arena(int hp = 100) {
-    game = {}; game.offhand_slot = NONE; session = {NONE,DEATH,false}; game.run_seed = game.random_state = 123;
+    game = {}; game.offhand_slot = game.helm_slot = game.boots_slot = NONE; session = {NONE,DEATH,false}; game.run_seed = game.random_state = 123;
     game.hp = static_cast<uint8_t>(hp); game.max_hp = 100; game.level = 1; game.strength = 5;
     game.dexterity = 4; game.speed = 4; game.hunger = 220;
     game.inventory[15] = {GLOWING_ORB,0}; game.offhand_slot = 15;

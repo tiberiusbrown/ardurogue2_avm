@@ -23,12 +23,12 @@ void binomial_frequency(unsigned count, unsigned total, double probability, cons
 }
 void arena(uint8_t weapon = NO_ITEM, bool cursed = false)
 {
-    game = {}; game.offhand_slot = NONE; session = {NONE, DEATH, false};
+    game = {}; game.offhand_slot = game.helm_slot = game.boots_slot = NONE; session = {NONE, DEATH, false};
     game.player = {10, 10}; game.up = {1, 1}; game.down = {60, 28};
     game.hp = game.max_hp = 240; game.hunger = 240;
     game.strength = 5; game.dexterity = 30; game.speed = 1; game.level = 1;
     game.random_state = 1;
-    game.offhand_slot = NONE;
+    game.offhand_slot = game.helm_slot = game.boots_slot = NONE;
     game.weapon_slot = game.armor_slot = game.amulet_slot = NONE;
     game.ring_slots[0] = game.ring_slots[1] = NONE;
     if(is_weapon(weapon)) {
@@ -85,8 +85,8 @@ void storm()
         game.random_state = static_cast<uint16_t>(seed); Game before = game;
         uint8_t primary_hp = 255;
         if(physical_attack_hits(player_accuracy(), monster_dexterity(ORC))) {
-            uint8_t raw = physical_raw_damage(weapon_damage_roll(6, 10, 0), player_strength());
-            primary_hp = static_cast<uint8_t>(255 - physical_damage_after_armor(raw, armor_absorption(monster_armor(ORC), 0)));
+            uint8_t raw = physical_raw_damage(weapon_damage_roll(5, 8), player_strength());
+            primary_hp = static_cast<uint8_t>(255 - physical_damage_after_defense(raw, monster_armor(ORC)));
         }
         game = before; attack_monster(0);
         require(game.monsters[0].hp == primary_hp, "Stormbringer changed primary physical damage");
@@ -118,10 +118,10 @@ void storm()
         if(cursed) require(costs == hits, "cursed Stormbringer skipped a life cost");
         else rate(costs, hits, .057, .068, "Stormbringer normal cost frequency");
     }
-    // Physical absorption applies independently to splash targets.
+    // Each splash target's own armor reduces the splash.
     arena(STORMBRINGER); monster(0, {11, 10}); monster(1, {12, 10}, DRAGON);
     uint16_t seed = hit_seed(true); attack_monster(0);
-    require(game.monsters[1].hp >= 251 && game.monsters[1].hp <= 254,
+    require(game.monsters[1].hp == 254,
             "Stormbringer splash did not use physical armor rules");
     arena(STORMBRINGER, true); monster(0, {11, 10}); amulet(AMULET_PHOENIX_HEART);
     game.hp = 1; game.random_state = seed; attack_monster(0);
@@ -167,13 +167,13 @@ void hammer()
             bool hit = physical_attack_hits(player_accuracy(), monster_dexterity(TROLL));
             uint8_t normal = 0; bool heavy = false;
             if(hit) {
-                uint8_t raw = physical_raw_damage(weapon_damage_roll(6, 10, 0), 5);
-                normal = physical_damage_after_armor(raw, armor_absorption(monster_armor(TROLL), 0));
+                // The hammer crushes: monster armor does not reduce it.
+                normal = physical_raw_damage(weapon_damage_roll(6, 9), 5);
                 heavy = roll(3) == 0;
             }
             game.random_state = static_cast<uint16_t>(seed); attack_monster(0);
-            require(game.monsters[0].hp == 255 - (heavy ? saturating_double(normal) : normal),
-                    "Hammer heavy damage did not double the post-armor damage");
+            require(game.monsters[0].hp == 255 - normal,
+                    "Hammer did not ignore armor");
             require((game.monsters[0].pos != Position{11, 10}) == heavy,
                     "Hammer knockback did not follow a surviving heavy hit");
             hits += hit; heavy_hits += heavy; recoils += game.player != Position{10, 10};
@@ -252,7 +252,7 @@ void dragonhide_and_speed()
         game.speed = monster_speed(DRAGON); game.random_state = static_cast<uint16_t>(seed);
         end_turn(); require(game.hp == 240, "Dragonhide failed against dragon breath");
     }
-    require(armor_definition(TITAN_PLATE).rating > armor_definition(PLATE_MAIL).rating,
+    require(gear_definition(TITAN_PLATE).defense > gear_definition(PLATE_MAIL).defense,
             "Titan Plate lacks intrinsic protection");
     for(bool cursed : {false, true}) {
         arena(); game.speed = 4; armor(TITAN_PLATE, cursed);
@@ -276,9 +276,9 @@ void hunt_and_reprisal()
     require(!player_is_invisible(), "cursed invisibility artifact granted invisibility");
     for(uint8_t type : {static_cast<uint8_t>(RING_REPRISAL), static_cast<uint8_t>(RING_HUNT)}) {
         arena(); ring(type);
-        require(player_armor_rating() == 2 && !player_is_invisible(), "artifact ring lost passive protection or granted invisibility");
+        require(player_defense() == 2 && !player_is_invisible(), "artifact ring lost passive protection or granted invisibility");
         ring(type, true);
-        require(player_armor_rating() == 0 && !player_is_invisible(), "cursed artifact ring gained normal passive benefits");
+        require(player_defense() == 0 && !player_is_invisible(), "cursed artifact ring gained normal passive benefits");
     }
     for(bool cursed : {false, true}) {
         arena(); ring(RING_HUNT, cursed); monster(0, {12, 10});
@@ -299,19 +299,19 @@ void hunt_and_reprisal()
                 arena(bow); ring(RING_HUNT, cursed); ring(RING_ATTACK, false, 3);
                 game.inventory[3].info = 1; game.dexterity = 8;
                 auto def = ranged_weapon_definition(bow);
-                require(player_ranged_accuracy(bow) == clamp_combat_stat(9 + def.accuracy + (cursed ? -6 : 8)),
-                        "Hunt accuracy magnitude depends on info, or lost attack ring/bow modifier");
+                require(player_ranged_accuracy() == clamp_combat_stat(9 + (cursed ? -6 : 8)),
+                        "Hunt accuracy magnitude depends on info, or lost the attack ring");
                 uint8_t melee = player_accuracy(); game.ring_slots[0] = NONE;
                 require(player_accuracy() == melee, "Hunt affected melee accuracy"); game.ring_slots[0] = 2;
                 monster(0, {12, 10}); game.inventory[1] = {ARROWS, 1};
                 if(is_bow(bow)) set_equipment_enchant(game.inventory[0], 2);
                 game.random_state = static_cast<uint16_t>(seed);
-                bool hit = physical_attack_hits(player_ranged_accuracy(bow), monster_dexterity(ORC));
+                bool hit = physical_attack_hits(player_ranged_accuracy(), monster_dexterity(ORC));
                 uint8_t damage = 0;
                 if(hit) {
-                    int raw = physical_raw_damage(weapon_damage_roll(def.minimum_damage, def.maximum_damage,
-                        is_bow(bow) ? 2 : 0), player_strength()) + (cursed ? -4 : 6);
-                    damage = physical_damage_after_armor(static_cast<uint8_t>(raw < 1 ? 1 : raw), armor_absorption(3, 0));
+                    int raw = physical_raw_damage(weapon_damage_roll(def.minimum_damage, def.maximum_damage),
+                        player_strength(), is_bow(bow) ? 2 : 0) + (cursed ? -4 : 6);
+                    damage = physical_damage_after_defense(static_cast<uint8_t>(raw < 1 ? 1 : raw), monster_armor(ORC));
                 }
                 game.random_state = static_cast<uint16_t>(seed); throw_or_shoot(1, 1, 0);
                 require(game.monsters[0].hp == 255 - damage, "Hunt arrow damage/clamping/enchantment order incorrect");
@@ -425,20 +425,23 @@ void hearts()
 void artifact_generation()
 {
     using namespace rogue::generation;
-    static_assert(sizeof(Item) == 2 && offsetof(Game, see_invisible) == 844 + 4*(GROUND_ITEMS-16) + 2*(INVENTORY-16) && SAVE_VERSION == 34 &&
-                  WEAPON_LAST + 1 == ARMOR_FIRST && ARMOR_LAST + 1 == OFFHAND_FIRST && OFFHAND_LAST + 1 == YENDOR_AMULET &&
+    static_assert(sizeof(Item) == 2 && offsetof(Game, see_invisible) == 844 + 4*(GROUND_ITEMS-16) + 2*(INVENTORY-16) && SAVE_VERSION == 35 &&
+                  WEAPON_LAST + 1 == ARMOR_FIRST && ARMOR_LAST + 1 == HELM_FIRST &&
+                  HELM_LAST + 1 == BOOTS_FIRST && BOOTS_LAST + 1 == OFFHAND_FIRST && OFFHAND_LAST + 1 == YENDOR_AMULET &&
                   RING_LAST + 1 == AMULET_FIRST && AMULET_LAST + 1 == SCROLL_FIRST,
                   "artifact groups or saved layout changed");
     unsigned selected[ARTIFACT_COUNT] = {};
     for(unsigned seed = 1; seed <= 65535; ++seed)
         for(uint8_t a = 0; a < ARTIFACT_COUNT; ++a) {
             uint8_t type = artifact_type(a), floor = artifact_floor(static_cast<uint16_t>(seed), type);
-            require(is_artifact(type) && (is_equipment(type) || is_ring(type) || is_amulet(type)) &&
+            require(is_artifact(type) && (is_equipment(type) || is_ring(type) || is_amulet(type) ||
+                    is_helm(type) || is_boots(type) || is_relic(type)) &&
                     (floor == NONE || (floor >= 4 && floor <= 14)), "artifact classification/schedule invalid");
             selected[a] += floor != NONE;
         }
     for(uint8_t a = 0; a < ARTIFACT_COUNT; ++a)
-        binomial_frequency(selected[a], 65535, 1.0 / ARTIFACT_SELECTION_DENOMINATOR,
+        binomial_frequency(selected[a], 65535, 1.0 / (is_relic(artifact_type(a)) ?
+                           RELIC_SELECTION_DENOMINATOR : ARTIFACT_SELECTION_DENOMINATOR),
                            "artifact run selection frequency");
     for(unsigned seed = 1; seed <= 2048; ++seed) {
         bool found[ARTIFACT_COUNT] = {};
@@ -511,7 +514,8 @@ void artifact_generation()
     const double probabilities[] = {.05, .10, .70, .10, .05};
     for(uint8_t a = 0; a < ARTIFACT_COUNT; ++a) {
         require(full_placed[a] == selected[a], "full-population artifact schedule lost a placement");
-        binomial_frequency(full_curses[a], full_placed[a], 1.0 / ARTIFACT_CURSE_DENOMINATOR,
+        if(is_relic(artifact_type(a))) require(!full_curses[a], "a relic was generated cursed");
+        else binomial_frequency(full_curses[a], full_placed[a], 1.0 / ARTIFACT_CURSE_DENOMINATOR,
                            "full-population artifact curse frequency");
         if(a < 5) for(uint8_t e = 0; e < 5; ++e) {
             binomial_frequency(enchants[a][e], full_placed[a], probabilities[e],

@@ -22,7 +22,7 @@ int main() {
             game=base;
             if(sample) game.player={uint8_t(sample==7 ? 0 : (seed*7+sample*11)%64),uint8_t(sample==7 ? 0 : (seed+sample*3)%32)};
             std::memset(game.explored,0,sizeof game.explored);
-            game.offhand_slot=game.amulet_slot=game.ring_slots[0]=game.ring_slots[1]=NONE;
+            game.offhand_slot=game.helm_slot=game.boots_slot=game.amulet_slot=game.ring_slots[0]=game.ring_slots[1]=NONE;
             if(radius==0) game.blindness=1;
             else if(radius<=4) { game.inventory[0]={uint8_t(radius==2 ? CANDLE : radius==3 ? TORCH : LANTERN),100}; if(radius>1) game.offhand_slot=0; }
             else { game.inventory[0]={RING_ILLUMINATION,uint8_t(1|ITEM_IDENTIFIED)}; game.ring_slots[0]=0; game.inventory[1]={uint8_t(radius==5 ? TORCH : LANTERN),100}; game.offhand_slot=1; }

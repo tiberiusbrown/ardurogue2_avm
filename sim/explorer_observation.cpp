@@ -18,6 +18,12 @@ ItemCategory category(uint8_t t) {
     if(is_potion(t)) return ItemCategory::Potion;
     if(is_weapon(t)) return ItemCategory::Weapon;
     if(is_armor(t)) return ItemCategory::Armor;
+    if(is_helm(t)) return ItemCategory::Helm;
+    if(is_boots(t)) return ItemCategory::Boots;
+    // Relics look like the ordinary items they are named for.
+    if(is_relic_potion(t)) return ItemCategory::Potion;
+    if(is_relic_scroll(t)) return ItemCategory::Scroll;
+    if(is_relic_wand(t)) return ItemCategory::Wand;
     if(is_ring(t)) return ItemCategory::Ring;
     if(is_amulet(t)||t==YENDOR_AMULET) return ItemCategory::Amulet;
     if(is_scroll(t)) return ItemCategory::Scroll;
@@ -78,7 +84,8 @@ ExplorerObservation observe_explorer(uint64_t actions, uint64_t turns) {
     o.inventory_capacity=inventory_capacity();
     static_assert(INVENTORY <= 20 && GROUND_ITEMS + MONSTERS <= 40 && MONSTERS <= 16, "observation capacity");
     o.radius=player_light_radius(); o.yendor=game.has_amulet; o.pending_pickups=session.pending_pickups;
-    o.equipped={game.weapon_slot,game.armor_slot,game.offhand_slot,game.amulet_slot,game.ring_slots[0],game.ring_slots[1]};
+    o.equipped={game.weapon_slot,game.armor_slot,game.offhand_slot,game.amulet_slot,game.ring_slots[0],game.ring_slots[1],
+        game.helm_slot,game.boots_slot};
     for(int s=0;s<INVENTORY;++s) o.inventory[s]=describe(game.inventory[s],true);
     // This translates only already identified public knowledge, including consumed objects.
     for(uint8_t t=POTION_FIRST;t<=WAND_LAST;++t) if(item_type_identified(t)) {

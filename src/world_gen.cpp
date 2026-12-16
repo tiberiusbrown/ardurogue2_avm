@@ -653,39 +653,126 @@ static void toggle_wall(Position pos)
     game.walls[cell >> 3] ^= static_cast<uint8_t>(1u << (cell & 7));
 }
 
+// One pass of a flood fill over floor tiles, with explored as the reached set.
+static __attribute__((noinline)) bool grow_flood()
+{
+    constexpr uint16_t BYTES = sizeof game.walls, ROW = MAP_W / 8;
+    bool grew = false;
+    // Sweep down, then back up, so paths that double back converge quickly.
+    for(uint16_t n = 0; n < 2 * BYTES; ++n) {
+        // A whole pass is long enough to make the loading animation late.
+        if(!(n & 127)) progress();
+        const uint16_t i = n < BYTES ? n : 2 * BYTES - 1 - n;
+        const uint8_t open = static_cast<uint8_t>(~game.walls[i]);
+        if(!open) continue;
+        uint8_t bits = game.explored[i];
+        if(i >= ROW) bits |= game.explored[i - ROW];
+        if(i < BYTES - ROW) bits |= game.explored[i + ROW];
+        if(i & (ROW - 1)) bits |= game.explored[i - 1] >> 7;
+        if((i & (ROW - 1)) != ROW - 1) bits |= static_cast<uint8_t>(game.explored[i + 1] << 7);
+        bits &= open;
+        for(;;) {
+            const uint8_t spread = static_cast<uint8_t>((bits | (bits << 1) | (bits >> 1)) & open);
+            if(spread == bits) break;
+            bits = spread;
+        }
+        if(bits != game.explored[i]) { game.explored[i] = bits; grew = true; }
+    }
+    return grew;
+}
+
 // Whether the up stairs reach the down stairs, and any Lord of Darkness, over
 // floor tiles alone. Uses explored as a scratch set, which make_floor clears.
 static __attribute__((noinline)) bool goals_connected()
 {
     memset(game.explored, 0, sizeof game.explored);
     explore(game.up);
-    constexpr uint16_t BYTES = sizeof game.walls, ROW = MAP_W / 8;
     for(;;) {
-        bool grew = false;
-        // Sweep down, then back up, so paths that double back converge quickly.
-        for(uint16_t n = 0; n < 2 * BYTES; ++n) {
-            // A whole pass is long enough to make the loading animation late.
-            if(!(n & 127)) progress();
-            const uint16_t i = n < BYTES ? n : 2 * BYTES - 1 - n;
-            const uint8_t open = static_cast<uint8_t>(~game.walls[i]);
-            if(!open) continue;
-            uint8_t bits = game.explored[i];
-            if(i >= ROW) bits |= game.explored[i - ROW];
-            if(i < BYTES - ROW) bits |= game.explored[i + ROW];
-            if(i & (ROW - 1)) bits |= game.explored[i - 1] >> 7;
-            if((i & (ROW - 1)) != ROW - 1) bits |= static_cast<uint8_t>(game.explored[i + 1] << 7);
-            bits &= open;
-            for(;;) {
-                const uint8_t spread = static_cast<uint8_t>((bits | (bits << 1) | (bits >> 1)) & open);
-                if(spread == bits) break;
-                bits = spread;
-            }
-            if(bits != game.explored[i]) { game.explored[i] = bits; grew = true; }
-        }
+        const bool grew = grow_flood();
         bool connected = explored(game.down);
         for(uint8_t i = 0; i < HOSTILE_MONSTERS; ++i)
             if(game.monsters[i].type == LORD && !explored(game.monsters[i].pos)) connected = false;
         if(connected || !grew) return connected;
+    }
+}
+
+bool cave_floor()
+{
+    if(game.floor < CAVE_FIRST_FLOOR || game.floor > CAVE_LAST_FLOOR) return false;
+    return floor_seed(CAVERNS) % 100 < (game.has_amulet ? CAVE_ASCENT_PERCENT : CAVE_PERCENT);
+}
+
+// Rock in one column of the previous generation, held in explored.
+static uint8_t rock_column(uint8_t x, uint8_t y)
+{
+    const uint16_t byte = static_cast<uint16_t>(y * 8 + (x >> 3));
+    const uint8_t bit = static_cast<uint8_t>(1u << (x & 7));
+    return static_cast<uint8_t>(((game.explored[byte - 8] & bit) != 0) +
+        ((game.explored[byte] & bit) != 0) + ((game.explored[byte + 8] & bit) != 0));
+}
+
+// A cell becomes rock when most of its three by three block was rock.
+static __attribute__((noinline)) void smooth_cave()
+{
+    memcpy(game.explored, game.walls, sizeof game.walls);
+    for(uint8_t y = 2; y < MAP_H - 2; ++y) {
+        if(!(y & 3)) progress();
+        uint8_t previous = rock_column(1, y), current = rock_column(2, y);
+        uint8_t* row = game.walls + y * 8;
+        for(uint8_t x = 2; x < MAP_W - 2; ++x) {
+            const uint8_t next = rock_column(static_cast<uint8_t>(x + 1), y);
+            const uint8_t bit = static_cast<uint8_t>(1u << (x & 7));
+            if(static_cast<uint8_t>(previous + current + next) >= 5) row[x >> 3] |= bit;
+            else row[x >> 3] &= static_cast<uint8_t>(~bit);
+            previous = current;
+            current = next;
+        }
+    }
+}
+
+// Keep one connected cavern of useful size and fill every other pocket.
+static __attribute__((noinline)) bool keep_one_cave()
+{
+    for(uint16_t cell = 0; cell < MAP_W * MAP_H; ++cell) {
+        if(!(cell & 127)) progress();
+        const Position start = tile(cell);
+        if(wall_at(start.x, start.y)) continue;
+        memset(game.explored, 0, sizeof game.explored);
+        explore(start);
+        while(grow_flood()) {}
+        uint16_t tiles = 0;
+        for(uint8_t byte : game.explored)
+            for(; byte; byte &= static_cast<uint8_t>(byte - 1)) ++tiles;
+        const bool large = tiles >= CAVE_MIN_TILES;
+        for(uint16_t i = 0; i < sizeof game.walls; ++i)
+            game.walls[i] |= static_cast<uint8_t>(large ? ~game.explored[i] : game.explored[i]);
+        if(large) {
+#if !defined(__AVM__)
+            diagnostics.floor_tiles = tiles;
+#endif
+            return true;
+        }
+    }
+    return false;
+}
+
+__attribute__((noinline)) void generate_cave(uint16_t seed)
+{
+    for(uint8_t attempt = 0; ; ++attempt) {
+        memset(game.walls, 0xff, sizeof game.walls);
+        // Failed fills are rare; each retry opens a little more rock.
+        const uint8_t fill = static_cast<uint8_t>(attempt < 8 ? CAVE_FILL - attempt * 6 : 0);
+        // Two rows and columns of rock stay around the map, as with rooms.
+        for(uint8_t y = 2; y < MAP_H - 2; ++y) {
+            progress(static_cast<uint8_t>(y));
+            for(uint8_t x = 2; x < MAP_W - 2; ++x)
+                if(static_cast<uint8_t>(next_random(seed)) >= fill) carve(x, y);
+        }
+        for(uint8_t pass = 0; pass < 4; ++pass) {
+            progress(static_cast<uint8_t>(35 + pass * 10));
+            smooth_cave();
+        }
+        if(keep_one_cave()) return;
     }
 }
 
@@ -775,13 +862,16 @@ void make_floor()
     generation::diagnostics = {};
 #endif
     using namespace generation;
-    generate_layout(floor_seed(LAYOUT));
-    progress(55);
-    add_secondary_connections(floor_seed(LOOPS));
-    progress(75);
-    trim_dangling_passages();
-    progress(80);
-    finalize_doors(floor_seed(DOOR_SELECTION));
+    if(cave_floor()) generate_cave(floor_seed(LAYOUT));
+    else {
+        generate_layout(floor_seed(LAYOUT));
+        progress(55);
+        add_secondary_connections(floor_seed(LOOPS));
+        progress(75);
+        trim_dangling_passages();
+        progress(80);
+        finalize_doors(floor_seed(DOOR_SELECTION));
+    }
     progress(82);
     choose_stairs(floor_seed(STAIRS));
     progress(87);

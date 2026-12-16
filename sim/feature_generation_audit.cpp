@@ -18,7 +18,7 @@ int main(int argc, char** argv) {
     auto experiment=std::make_shared<RuleExperiment>(); collector.experiment=experiment;
     CollectScope scope(collector);
     for(unsigned seed=1;seed<=seeds;++seed) for(uint8_t depth=0;depth<FLOORS;++depth) for(bool old : {false,true}) {
-        game={}; session={NONE,DEATH,false}; game.run_seed=game.random_state=uint16_t(seed); game.floor=depth;
+        game={}; game.helm_slot = game.boots_slot = NONE; session={NONE,DEATH,false}; game.run_seed=game.random_state=uint16_t(seed); game.floor=depth;
         experiment->rules={parse_rule("original-early-traps")};
         if(old) experiment->rules.push_back(parse_rule("original-holy-generation"));
         collector.data={}; // No visit history is needed in the generation audit.

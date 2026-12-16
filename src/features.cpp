@@ -103,8 +103,7 @@ void wait_search() {
     end_turn();
 }
 static void physical_damage(uint8_t raw, uint8_t cause) {
-    hurt_player(physical_damage_after_armor(raw,
-        armor_absorption(player_armor_rating(), player_armor_enchant())), cause);
+    hurt_player(physical_damage_after_defense(raw, player_defense()), cause);
 }
 // The four damaging player traps share their depth rolls with monsters.
 static uint8_t trap_damage_roll(uint8_t type) {
@@ -182,18 +181,12 @@ static bool random_uncurse() {
     return true;
 }
 static uint8_t random_equipped() {
-    bool weapon = game.weapon_slot < INVENTORY && is_weapon(game.inventory[game.weapon_slot].type);
-    bool armor = game.armor_slot < INVENTORY && is_armor(game.inventory[game.armor_slot].type);
-    bool shield = game.offhand_slot < INVENTORY && is_shield(game.inventory[game.offhand_slot].type);
-    if(shield) {
-        uint8_t choice = roll(static_cast<uint8_t>(1 + weapon + armor));
-        if(weapon && choice-- == 0) return game.weapon_slot;
-        if(armor && choice-- == 0) return game.armor_slot;
-        return game.offhand_slot;
-    }
-    // Preserve the existing RNG stream when no shield participates.
-    if(weapon && armor) return roll(2) ? game.weapon_slot : game.armor_slot;
-    return weapon ? game.weapon_slot : armor ? game.armor_slot : NONE;
+    const uint8_t slots[] = {game.weapon_slot, game.armor_slot, game.offhand_slot,
+                             game.helm_slot, game.boots_slot};
+    uint8_t selected = NONE, count = 0;
+    for(uint8_t slot : slots)
+        if(slot < INVENTORY && is_equipment(game.inventory[slot].type) && !roll(++count)) selected = slot;
+    return selected;
 }
 static bool report_item_change(Item before, Item after) {
     if(before.info == after.info) return false;
@@ -220,7 +213,7 @@ bool summon_monster(uint8_t slot, Position pos, bool no_rewards, bool undead) {
     uint8_t type = undead ? (game.floor >= 4 ? PHANTOM : ZOMBIE) :
         generation::encounter_type(game.floor, game.random_state);
     Monster& monster = game.monsters[slot];
-    monster = {pos, type, monster_health(type), 0, {0, 0},
+    monster = {pos, type, monster_max_health(type), 0, {0, 0},
         static_cast<uint8_t>(MON_AGGRO | (no_rewards ? MON_SUMMONED : 0))};
     if(type == MIMIC) set_mimic_appearance(monster,
         static_cast<MimicAppearance>(roll(MIMIC_APPEARANCE_COUNT)));
@@ -347,7 +340,7 @@ __attribute__((noinline)) void activate_monster_trap(uint8_t index) {
     }
     uint8_t damage = trap_damage_roll(type);
     if(type == FEATURE_SPIKE_TRAP || type == FEATURE_POISON_DART_TRAP || type == FEATURE_RUST_TRAP)
-        damage = physical_damage_after_armor(damage, armor_absorption(monster_armor(monster.type), 0));
+        damage = physical_damage_after_defense(damage, monster_armor(monster.type));
     if(type == FEATURE_FLAME_TRAP && monster.type == DRAGON) damage = 0;
     bool lethal = damage >= monster.hp;
     // Status formats the live monster; death clears its type after the message.
@@ -374,7 +367,7 @@ __attribute__((noinline)) void activate_entry_feature(uint8_t index, bool forced
     uint8_t type = feature_type(game.features[index].id);
     if(feature_is_trap(type)) {
         // All entry paths share this gate, before discovery, rolls or effects.
-        if(game.levitation) return;
+        if(player_levitating()) return;
         reveal_feature(index);
         SIM_EVENT(sim::EventKind::FeatureActivated, index, type);
 #if defined(ARDUROGUE2_SIM)
@@ -480,7 +473,8 @@ static bool fountain() {
 }
 static bool sacrifice(uint8_t slot) {
     Item item = game.inventory[slot];
-    uint8_t value = is_artifact(item.type) ? 3 : is_equipment(item.type) || is_wand(item.type) ? 2 :
+    uint8_t value = is_artifact(item.type) ? 3 :
+        is_equipment(item.type) || is_wand(item.type) ? 2 :
         is_stackable(item.type) && item_value(item) >= 3 ? 2 : 1;
     destroy_inventory_item(slot);
     switch(roll(4)) {

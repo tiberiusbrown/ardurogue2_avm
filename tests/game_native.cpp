@@ -47,6 +47,10 @@ void status(const char* words, char punctuation) { study_status_output();
 }
 void status(Item item) { study_status_output(); last_status_item = item; }
 void status(Item item, char) { study_status_output(); last_status_item = item; }
+// Named gear is recorded by type number so tests can check message order.
+void status_the(Item item, char) { study_status_output(); last_status_item = item;
+    status_text += "#" + std::to_string(item.type) + ". "; }
+void status_bare(Item item) { status(item); }
 void status_plural(Item item, char punctuation) { status(item, punctuation); }
 void status_visible_monster(const Monster& m) { status(m); }
 void status(const Monster&) { study_status_output(); ++monster_status_count; }
@@ -182,8 +186,8 @@ void check_floor_generation_snapshots()
     // Scheduled dogs replace one encounter on eligible floors 0-3. Hiding doors
     // changes only those doors and their wall tiles.
     const uint32_t expected[4][2] = {
-        {0xf51784f8u, 0xab0af706u}, {0xd2af0570u, 0xfeafd3d2u},
-        {0x497c9a8cu, 0xdc873aceu}, {0x00144d89u, 0x0d5599ebu}
+        {0xc29e4490u, 0x30d32f88u}, {0x28fd9339u, 0xd2fb2acbu},
+        {0xda0af0b3u, 0x0cb63405u}, {0x66d95c60u, 0x6406cccdu}
     };
     bool matched = true;
     for(unsigned sample = 0; sample < 4; ++sample)
@@ -195,7 +199,7 @@ void check_floor_generation_snapshots()
                     hash = (hash ^ bytes[i]) * 16777619u;
             };
             for(uint8_t floor = 0; floor < FLOORS; ++floor) {
-                game = {}; game.offhand_slot = NONE;
+                game = {}; game.offhand_slot = game.helm_slot = game.boots_slot = NONE;
                 game.run_seed = seeds[sample];
                 game.random_state = 0x51ad;
                 game.floor = floor;
@@ -284,7 +288,7 @@ void check_death_causes()
         std::memset(game.features, 0, sizeof game.features);
         std::memset(game.ground, 0, sizeof game.ground);
         game.door_count = 0;
-        game.offhand_slot = NONE;
+        game.offhand_slot = game.helm_slot = game.boots_slot = NONE;
         game.player = {10, 10};
         game.hp = 1;
     };
@@ -379,7 +383,7 @@ void check_new_run_state()
 
 void check_inventory_view()
 {
-    std::memset(game.inventory, 0, sizeof(game.inventory)); game.offhand_slot = NONE;
+    std::memset(game.inventory, 0, sizeof(game.inventory)); game.offhand_slot = game.helm_slot = game.boots_slot = NONE;
     InventoryView empty(game, nullptr);
     require(empty.count() == 0 && empty.first_slot() == NONE &&
             empty.entry_at(0) == NONE,
@@ -458,7 +462,7 @@ void check_inventory_view()
     full.keep_visible(8, top);
     require(top == full.count() - INVENTORY_VISIBLE_ROWS,
             "full inventory scrolling changed");
-    std::memset(game.inventory, 0, sizeof(game.inventory)); game.offhand_slot = NONE;
+    std::memset(game.inventory, 0, sizeof(game.inventory)); game.offhand_slot = game.helm_slot = game.boots_slot = NONE;
 }
 
 void check_stacked_ground_items()
@@ -846,7 +850,7 @@ void check_rogue_progression()
             "ascent repeated the descending layout");
     for(const GroundItem& item : game.ground)
         require(item.item.type == NO_ITEM, "ordinary loot spawned on ascent");
-    for(uint8_t i=0;i<HOSTILE_MONSTERS;++i)
+    for(uint8_t i=0;i<ASCENT_MONSTERS;++i)
         require(game.monsters[i].type != NO_MONSTER,
                 "ascent floor did not contain monsters");
     for(uint8_t i = 0; i < game.door_count; ++i)
@@ -1133,9 +1137,9 @@ void reset_item_fixture()
     start_new(0x2468);
     std::memset(game.monsters, 0, sizeof(game.monsters));
     std::memset(game.ground, 0, sizeof(game.ground));
-    std::memset(game.inventory, 0, sizeof(game.inventory)); game.offhand_slot = NONE;
+    std::memset(game.inventory, 0, sizeof(game.inventory)); game.offhand_slot = game.helm_slot = game.boots_slot = NONE;
     game.player = {3, 4};
-    game.offhand_slot = NONE;
+    game.offhand_slot = game.helm_slot = game.boots_slot = NONE;
     game.weapon_slot = game.armor_slot = game.amulet_slot = NONE;
     game.ring_slots[0] = game.ring_slots[1] = NONE;
     game.magic_resistance = 0;
@@ -1246,7 +1250,7 @@ void check_ground_item_exchange()
     game.armor_slot = 3;
     game.magic_resistance = 5;
     require(swap_ground_item(7, 3) && game.armor_slot == NONE &&
-            player_armor_rating() == 0 && game.magic_resistance == 5,
+            player_defense() == 0 && game.magic_resistance == 5,
             "armor swap left armor equipped or changed MR");
 
     reset_item_fixture();
@@ -1372,7 +1376,7 @@ void check_ground_item_drop()
     game.armor_slot = 0;
     game.magic_resistance = 3;
     require(drop_inventory(0) && game.armor_slot == NONE &&
-            player_armor_rating() == 0 && game.magic_resistance == 3 &&
+            player_defense() == 0 && game.magic_resistance == 3 &&
             game.ground[0].item.type == CHAIN_MAIL,
             "uncursed equipped armor did not drop cleanly");
 
@@ -1447,17 +1451,17 @@ void check_scrolls_and_identification()
                     "generated item starts identified");
 
     std::memset(game.monsters, 0, sizeof(game.monsters));
-    std::memset(game.inventory, 0, sizeof(game.inventory)); game.offhand_slot = NONE;
+    std::memset(game.inventory, 0, sizeof(game.inventory)); game.offhand_slot = game.helm_slot = game.boots_slot = NONE;
     game.hunger = 255;
     game.invisible = 100;
     game.inventory[0] = {SCROLL_IDENTIFY, 2};
-    game.inventory[1] = make_equipment(LONG_SWORD, 3);
+    game.inventory[1] = make_equipment(LONG_SWORD, 2);
     require(use_inventory(0, 1) && item_type_identified(SCROLL_IDENTIFY) &&
             item_is_identified(game.inventory[1]) &&
             item_value(game.inventory[0]) == 1,
             "identify scroll did not reveal target or consume one scroll");
     game.inventory[0] = {SCROLL_ENCHANT, 1};
-    require(use_inventory(0, 1) && equipment_enchant(game.inventory[1]) == 4 &&
+    require(use_inventory(0, 1) && equipment_enchant(game.inventory[1]) == MAX_EQUIPMENT_ENCHANT &&
             game.inventory[0].type == NO_ITEM,
             "enchant scroll did not improve target or get consumed");
     game.inventory[0] = {SCROLL_REMOVE_CURSE, 1};
@@ -1752,19 +1756,18 @@ void check_enemy_roster()
         {MON_MEAN | MON_OPENER, 5, 4, 4, 1, 10, 6},
         {MON_MEAN | MON_NATURAL_INVIS | MON_OPENER | MON_SEE_INVIS,
             4, 3, 4, 1, 10, 7},
-        {MON_MEAN | MON_OPENER, 6, 4, 4, 3, 11, 8},
-        {MON_MEAN | MON_PARALYZE_HIT, 4, 4, 4, 0, 8, 9},
-        {MON_MEAN | MON_OPENER, 6, 4, 4, 2, 13, 11},
-        {MON_MEAN | MON_NOMOVE, 6, 4, 4, 3, 13, 11},
-        {MON_MEAN | MON_CONFUSE_HIT | MON_OPENER | MON_SEE_INVIS,
-            7, 4, 4, 3, 16, 14},
-        {MON_MEAN | MON_REGENS | MON_OPENER, 7, 3, 3, 5, 21, 18},
-        {MON_MEAN, 6, 6, 6, 1, 16, 18},
-        {MON_MEAN | MON_FIRE_BREATH, 9, 4, 4, 7, 32, 25},
+        {MON_MEAN | MON_OPENER, 10, 4, 4, 2, 12, 8},
+        {MON_MEAN | MON_PARALYZE_HIT, 7, 4, 4, 0, 9, 9},
+        {MON_MEAN | MON_OPENER, 12, 4, 4, 1, 14, 11},
+        {MON_MEAN | MON_NOMOVE, 10, 4, 4, 2, 14, 11},
+        {MON_MEAN | MON_CONFUSE_HIT | MON_OPENER | MON_SEE_INVIS, 13, 4, 4, 2, 17, 14},
+        {MON_MEAN | MON_REGENS | MON_OPENER, 13, 3, 3, 3, 23, 18},
+        {MON_MEAN, 10, 6, 6, 1, 17, 18},
+        {MON_MEAN | MON_FIRE_BREATH, 17, 4, 4, 5, 34, 25},
         {MON_MEAN | MON_CONFUSE_HIT | MON_PARALYZE_HIT |
-             MON_OPENER | MON_SEE_INVIS, 8, 6, 6, 3, 16, 35},
+             MON_OPENER | MON_SEE_INVIS, 14, 6, 6, 2, 17, 35},
         {MON_MEAN | MON_REGENS | MON_POISON | MON_CONFUSE_HIT |
-             MON_PARALYZE_HIT | MON_SEE_INVIS, 12, 6, 8, 7, 73, 90}
+             MON_PARALYZE_HIT | MON_SEE_INVIS, 23, 6, 8, 5, 79, 90}
     };
     for(uint8_t type = BAT; type <= LORD; ++type) {
         MonsterInfo info = monster_info(type);
@@ -2065,11 +2068,10 @@ void check_vampire_amulet()
         status_text.clear();
     };
     uint8_t monster_dexterity = monster_info(GOBLIN).dexterity;
-    uint8_t hit_range = static_cast<uint8_t>(12 * 2 + monster_dexterity + 1);
     uint16_t hit_seed = 0, miss_seed = 0;
     for(uint16_t seed = 1; seed < 1024; ++seed) {
-        uint16_t state = seed;
-        if(next_random(state) % hit_range < monster_dexterity)
+        game.random_state = seed;
+        if(!physical_attack_hits(12, monster_dexterity))
             miss_seed = seed;
         else
             hit_seed = seed;
@@ -2111,7 +2113,7 @@ void wand_arena(uint8_t type, uint8_t charges = 2)
     start_new(0x4312);
     std::memset(game.walls, 0, sizeof game.walls);
     std::memset(game.monsters, 0, sizeof game.monsters);
-    std::memset(game.inventory, 0, sizeof game.inventory); game.offhand_slot = NONE;
+    std::memset(game.inventory, 0, sizeof game.inventory); game.offhand_slot = game.helm_slot = game.boots_slot = NONE;
     std::memset(game.ground, 0, sizeof game.ground);
     game.door_count = 0;
     game.player = {10, 10};
@@ -2871,11 +2873,10 @@ void check_unreliable_wand()
 }
 
 void check_combat_rules();
-void print_armor_distributions();
-void print_weapon_distributions();
 void check_weapon_and_equipment_rules();
 void check_map_features();
 void check_artifacts();
+void check_gear();
 void check_benchmark_scenarios();
 
 bool generation_command(int argc, char** argv);
@@ -2893,18 +2894,12 @@ int main(int argc, char** argv)
     if(argc == 2 && std::strcmp(argv[1], "--artifacts") == 0) {
         check_artifacts(); return 0;
     }
+    if(argc == 2 && std::strcmp(argv[1], "--gear") == 0) {
+        check_gear(); return 0;
+    }
     if(generation_command(argc, argv)) return 0;
     if(argc == 2 && std::strcmp(argv[1], "--lighting") == 0) {
         extern void check_lighting_offhand(); check_lighting_offhand(); return 0;
-    }
-    if(argc == 2 && std::strcmp(argv[1], "--combat-distributions") == 0) {
-        print_weapon_distributions();
-        print_armor_distributions();
-        return 0;
-    }
-    if(argc == 2 && std::strcmp(argv[1], "--armor-distributions") == 0) {
-        print_armor_distributions();
-        return 0;
     }
     extern void check_lighting_offhand();
     check_lighting_offhand();

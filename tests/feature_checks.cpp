@@ -18,7 +18,7 @@ unsigned feature_monster_names();
 const std::string& feature_status_text();
 namespace {
 void arena(uint8_t type = FEATURE_NONE) {
-    game = {}; game.offhand_slot = NONE; session = {NONE, DEATH, false};
+    game = {}; game.offhand_slot = game.helm_slot = game.boots_slot = NONE; session = {NONE, DEATH, false};
     game.player = {10, 10}; game.up = {2, 2}; game.down = {40, 20};
     game.floor = 4; game.hp = game.max_hp = 100; game.hunger = 220; game.level = 1;
     game.strength = 5; game.dexterity = 4; game.speed = 4;
@@ -294,7 +294,7 @@ void interactive_roster() {
         require(resolve_feature(0, {true, 0}) && !game.features[0].id && game.features[0].pos == Position{0, 0}, "successful feature consumption");
         before = game; require(!resolve_feature(0, {true, 0}) && !std::memcmp(&before, &game, sizeof game), "duplicate feature reward");
         std::array<uint8_t, sizeof(Game)> saved{}; std::memcpy(saved.data(), &game, sizeof game);
-        game = {}; game.offhand_slot = NONE; std::memcpy(&game, saved.data(), sizeof game);
+        game = {}; game.offhand_slot = game.helm_slot = game.boots_slot = NONE; std::memcpy(&game, saved.data(), sizeof game);
         require(restore_startup_save(true) && !game.features[0].id, "consumption save/load");
     }
     arena(FEATURE_HEALING_SPRING); game.hp = 90; game.weakened = game.confused = game.slowed = 3;
@@ -309,9 +309,9 @@ void interactive_roster() {
     arena(FEATURE_ALCHEMICAL_POOL); game.inventory[0] = {ARROWS, 255};
     require(!resolve_feature(0, {true, 0}) && game.inventory[0].info == 255, "pool corrupted ammo");
     for(uint16_t seed = 1; seed <= 200; ++seed) {
-        arena(FEATURE_ENCHANTED_FORGE); game.random_state = seed; game.inventory[0] = make_equipment(PLATE_MAIL, 5);
+        arena(FEATURE_ENCHANTED_FORGE); game.random_state = seed; game.inventory[0] = make_equipment(PLATE_MAIL, 3);
         game.inventory[0].info |= ITEM_IDENTIFIED; resolve_feature(0, {true, 0});
-        require(equipment_enchant(game.inventory[0]) <= 5 && equipment_enchant(game.inventory[0]) >= 4 && item_is_identified(game.inventory[0]), "forge enchant bounds/flags");
+        require(equipment_enchant(game.inventory[0]) <= 3 && equipment_enchant(game.inventory[0]) >= 2 && item_is_identified(game.inventory[0]), "forge enchant bounds/flags");
         arena(FEATURE_ALCHEMICAL_POOL); game.random_state = seed; game.inventory[0] = {WAND_ICE, ITEM_IDENTIFIED};
         set_wand_modifier(game.inventory[0], WAND_OVERPOWERED); set_wand_charges(game.inventory[0], 14);
         resolve_feature(0, {true, 0}); require(wand_charges(game.inventory[0]) <= 15 && item_is_identified(game.inventory[0]), "pool wand bounds/identification");
@@ -384,7 +384,7 @@ void monster_traps() {
                 game.random_state=uint16_t(seed);
                 uint8_t raw=trap==FEATURE_SPIKE_TRAP ? (depth<2 ? 2+roll(3) : 3+roll(5)) :
                     trap==FEATURE_POISON_DART_TRAP ? 1+roll(depth<2 ? 2:3) : 2+roll(3);
-                require(damage==physical_damage_after_armor(raw,armor_absorption(monster_armor(GOBLIN),0)),"monster physical trap armor/roll");
+                require(damage==physical_damage_after_defense(raw,monster_armor(GOBLIN)),"monster physical trap armor/roll");
             }
             if(trap==FEATURE_POISON_DART_TRAP) require(monster_effect(m,MON_WEAKENED)==15,"dart weakness packing");
             if(trap==FEATURE_FLAME_TRAP) require(damage>=(depth<4 ? 3:5) && damage<=(depth<4 ? 5:9),"monster flame range");
@@ -490,7 +490,7 @@ void monster_entry_checks() {
     require(game.monsters[0].pos==Position{13,10} && game.monsters[0].hp<hp,"trap reentry");
     setup({12,10}); game.features[0].pos={15,10}; game.features[1]={{13,10},FEATURE_MAGIC_DRAIN_TRAP|MAP_FEATURE_HIDDEN};
     game.walls[(10*MAP_W+16)>>3]|=uint8_t(1u<<(16&7)); force_monster(0,1,0);
-    require(game.monsters[0].pos==Position{15,10} && game.monsters[0].hp>=93 && game.monsters[0].hp<=97 &&
+    require(game.monsters[0].pos==Position{15,10} && game.monsters[0].hp>=94 && game.monsters[0].hp<=98 &&
         game.features[0].id==FEATURE_SPIKE_TRAP && feature_is_hidden(game.features[1].id) && game.monsters[0].stun==4,"knockback final tile only");
     setup({12,10}); game.features[0].pos={12,10}; game.walls[(10*MAP_W+13)>>3]|=uint8_t(1u<<(13&7)); force_monster(0,1,0);
     require(game.monsters[0].hp==100 && feature_is_hidden(game.features[0].id),"failed knockback trap");

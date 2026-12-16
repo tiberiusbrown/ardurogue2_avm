@@ -12,10 +12,10 @@ extern void reset_feature_status();
 extern const std::string& feature_status_text();
 namespace {
 void arena(uint16_t seed=71) {
-    game={}; session={NONE,DEATH,false}; game.run_seed=game.random_state=seed;
+    game={}; game.helm_slot=game.boots_slot=NONE; session={NONE,DEATH,false}; game.run_seed=game.random_state=seed;
     game.player={20,15}; game.up={2,2}; game.down={60,30};
     game.hp=game.max_hp=200; game.level=1; game.hunger=255; game.speed=1;
-    game.weapon_slot=game.armor_slot=game.offhand_slot=game.amulet_slot=NONE;
+    game.weapon_slot=game.armor_slot=game.offhand_slot=game.helm_slot=game.boots_slot=game.amulet_slot=NONE;
     game.ring_slots[0]=game.ring_slots[1]=NONE;
     game.inventory[19]={AMULET_BRILLIANCE,1}; game.amulet_slot=19;
     game.inventory[18]={GLOWING_ORB,0}; game.offhand_slot=18;

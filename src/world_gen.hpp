@@ -13,10 +13,20 @@ enum Purpose : uint16_t {
     LAYOUT = 0x4a31, LOOPS = 0xb275, DOOR_SELECTION = 0x7d19,
     STAIRS = 0xe893, ENCOUNTERS = 0x19c7, SUPPLIES = 0x635b, AMMO_QUANTITY = 0x4d71,
     EQUIPMENT = 0xd421, ARTIFACTS = 0xac57, MAP_FEATURE_DOMAIN = 0x37e9,
-    DOG_SCHEDULE = 0x9c3d, HIDDEN_DOORS = 0x5e4b
+    DOG_SCHEDULE = 0x9c3d, HIDDEN_DOORS = 0x5e4b, CAVERNS = 0x2f6b
 };
 // The share of doors hidden, where the floor's goals stay reachable without them.
 constexpr uint8_t HIDDEN_DOOR_PERCENT = 20;
+
+// Natural caves replace rooms and doors on some floors: more of them on the
+// way up. They never open the descent or hold the Lord.
+constexpr uint8_t CAVE_FIRST_FLOOR = 2, CAVE_LAST_FLOOR = 14;
+constexpr uint8_t CAVE_PERCENT = 25, CAVE_ASCENT_PERCENT = 50;
+// Rock density of the random fill, out of 256, and the smallest cave kept.
+constexpr uint8_t CAVE_FILL = 112;
+constexpr uint16_t CAVE_MIN_TILES = 500;
+bool cave_floor();
+void generate_cave(uint16_t seed);
 
 // An eligible floor schedules at most one dog, replacing one ordinary encounter
 // slot. The schedule has its own seed domain and never changes encounter draws.
@@ -24,6 +34,8 @@ constexpr uint8_t DOG_FIRST_FLOOR = 0, DOG_LAST_FLOOR = 3;
 constexpr uint8_t DOG_FLOOR_PERCENT = 15;
 
 constexpr uint8_t ARTIFACT_SELECTION_DENOMINATOR = 128;
+// Single-use relics are found more often than lasting artifacts.
+constexpr uint8_t RELIC_SELECTION_DENOMINATOR = 32;
 constexpr uint8_t ARTIFACT_FIRST_FLOOR = 4, ARTIFACT_LAST_FLOOR = 14;
 constexpr uint8_t ARTIFACT_CURSE_DENOMINATOR = 8;
 uint8_t artifact_type(uint8_t index);

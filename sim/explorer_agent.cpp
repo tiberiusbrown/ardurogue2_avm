@@ -267,21 +267,26 @@ int equipment_score(const ExplorerParameters& prefs,const ExplorerObservation& o
     if(!i.type) return (i.category==ItemCategory::Ring || i.category==ItemCategory::Amulet) ? prefs.unknown_jewelry_score : 0;
     if(is_weapon(i.type)) {
         auto w=weapon_definition(i.type);
-        int score=prefs.weapon_damage_weight*(w.minimum_damage+w.maximum_damage)+prefs.weapon_accuracy_weight*w.accuracy+prefs.enchant_weight*i.enchant;
+        int score=prefs.weapon_damage_weight*(w.minimum_damage+w.maximum_damage)+prefs.enchant_weight*i.enchant;
         if(i.type==STORMBRINGER) score+=10;
         if(i.type==HAMMER_OF_RUIN) score+=18;
         if(i.type==GLASS_SWORD) score-=4;
-        if(is_bow(i.type)) { auto r=ranged_weapon_definition(i.type); score=prefs.weapon_damage_weight*(r.minimum_damage+r.maximum_damage)+prefs.weapon_accuracy_weight*r.accuracy+2*r.range+prefs.enchant_weight*i.enchant; }
+        if(is_bow(i.type)) { auto r=ranged_weapon_definition(i.type); score=prefs.weapon_damage_weight*(r.minimum_damage+r.maximum_damage)+2*r.range+prefs.enchant_weight*i.enchant; }
         return score;
     }
-    if(is_armor(i.type)) return prefs.armor_rating_weight*armor_definition(i.type).rating+prefs.enchant_weight*i.enchant+(i.type==DRAGONHIDE ? (o.floor>=11 ? 45 : 20) : 0);
+    if(is_armor(i.type)) return prefs.armor_rating_weight*gear_definition(i.type).defense+prefs.enchant_weight*i.enchant+(i.type==DRAGONHIDE ? (o.floor>=11 ? 45 : 20) : 0);
+    if(is_helm(i.type) || is_boots(i.type)) {
+        const GearDefinition gear=gear_definition(i.type);
+        const int perk=i.type==SPEED_BOOTS || i.type==WINGED_BOOTS ? 40 : i.type==HORNED_HELM ? 25 : 1;
+        return std::max(1,prefs.armor_rating_weight*gear.defense+prefs.enchant_weight*i.enchant+4*gear.dodge+perk);
+    }
     bool contact=o.attacked;
     for(int m=0;m<o.monster_count;++m) if(!o.monsters[m].friendly) if(distance(o.player,o.monsters[m].pos)<=prefs.shield_contact_distance) contact=true;
     if((is_light(i.type) || is_shield(i.type)) && prefs.offhand_mode) {
         if(is_fueled_light(i.type) && !i.quantity) return 0;
         int sight=o.blindness ? 0 : std::clamp(ambient(o)+light_bonus(i.type),0,6);
         if(prefs.offhand_mode==3) return is_light(i.type) ? 1000+40*sight+(i.type==GLOWING_ORB ? 10 : 0) : 0;
-        if(prefs.offhand_mode==4) return is_shield(i.type) ? 1000+40*shield_rating(i.type)+prefs.enchant_weight*i.enchant : 40*sight;
+        if(prefs.offhand_mode==4) return is_shield(i.type) ? 1000+40*gear_definition(i.type).defense+prefs.enchant_weight*i.enchant : 40*sight;
         if(prefs.offhand_mode==5 && o.equipped[2]<o.inventory_capacity && o.inventory[o.equipped[2]].category!=ItemCategory::None &&
             i.category!=o.inventory[o.equipped[2]].category) return 0;
         // Evaluate resulting sight for the whole worn configuration. Diminishing
@@ -295,7 +300,7 @@ int equipment_score(const ExplorerParameters& prefs,const ExplorerObservation& o
             if(distance(o.player,monster.pos)<=2) physical=true;
             if(monster.traits&(MON_FIRE_BREATH|MON_NATURAL_INVIS)) special=true;
         }
-        int defense=is_shield(i.type) ? shield_rating(i.type)*(physical || o.attacked ? 2*prefs.shield_rating_weight : prefs.shield_rating_weight/2)+prefs.enchant_weight*i.enchant : 0;
+        int defense=is_shield(i.type) ? gear_definition(i.type).defense*(physical || o.attacked ? 2*prefs.shield_rating_weight : prefs.shield_rating_weight/2)+prefs.enchant_weight*i.enchant : 0;
         if(contact && !special) visibility=visibility*2/3;
         if(o.blindness) visibility=0;
         int fuel=is_light(i.type) ? (i.type==GLOWING_ORB ? 35 : std::min(25,int(i.quantity)*fuel_denominator(i.type)/30)) : 0;
@@ -305,7 +310,7 @@ int equipment_score(const ExplorerParameters& prefs,const ExplorerObservation& o
         (ambient(o)<3 ? prefs.light_low_bonus : prefs.light_high_bonus)+prefs.light_radius_weight*light_bonus(i.type)+(i.type==GLOWING_ORB ? 25 : std::min(20,int(i.quantity)*fuel_denominator(i.type)/30))+
         (o.yendor && !contact && ambient(o)<3 ? prefs.ascent_light_bonus : 0);
     if(is_shield(i.type)) {
-        int score=(contact ? prefs.shield_contact_bonus : ambient(o)>=3 ? prefs.shield_ambient_bonus : 0)+prefs.shield_rating_weight*shield_rating(i.type)+prefs.enchant_weight*i.enchant;
+        int score=(contact ? prefs.shield_contact_bonus : ambient(o)>=3 ? prefs.shield_ambient_bonus : 0)+prefs.shield_rating_weight*gear_definition(i.type).defense+prefs.enchant_weight*i.enchant;
         return !contact && ambient(o)<3 ? score*(o.yendor ? prefs.ascent_shield_quiet_percent : prefs.shield_quiet_percent)/100 : score;
     }
     switch(i.type) {
@@ -347,6 +352,7 @@ int equipment_target(const ExplorerParameters& prefs,const ExplorerObservation& 
     switch(i.category) {
     case ItemCategory::Weapon:return o.equipped[0]; case ItemCategory::Armor:return o.equipped[1];
     case ItemCategory::Light:case ItemCategory::Shield:return o.equipped[2]; case ItemCategory::Amulet:return o.equipped[3];
+    case ItemCategory::Helm:return o.equipped[6]; case ItemCategory::Boots:return o.equipped[7];
     case ItemCategory::Ring:
         if(o.equipped[4]==255 || o.equipped[5]==255) return 255;
         if(o.inventory[o.equipped[4]].cursed) return o.equipped[5];
@@ -358,6 +364,11 @@ int equipment_target(const ExplorerParameters& prefs,const ExplorerObservation& 
 bool upgrade(const ExplorerParameters& prefs,const ExplorerObservation& o,const SeenItem& i) {
     int s=equipment_target(prefs,o,i);
     if(s<o.inventory_capacity && o.inventory[s].cursed) return false;
+    // The two-handed sword and a shield exclude each other.
+    const int weapon=o.equipped[0], offhand=o.equipped[2];
+    if(is_shield(i.type) && weapon<o.inventory_capacity && o.inventory[weapon].type==TWO_HANDED_SWORD) return false;
+    if(i.type==TWO_HANDED_SWORD && offhand<o.inventory_capacity && is_shield(o.inventory[offhand].type) &&
+       o.inventory[offhand].cursed) return false;
     if(is_bow(i.type)) return score_slot(prefs,o,best_weapon(prefs,o,true))<equipment_score(prefs,o,i);
     if(is_weapon(i.type) && o.equipped[0]<o.inventory_capacity && is_bow(o.inventory[o.equipped[0]].type)) s=best_weapon(prefs,o,false);
     return equipment_score(prefs,o,i)>score_slot(prefs,o,s);
@@ -383,11 +394,12 @@ int value(const ExplorerParameters& prefs,const ExplorerObservation& o,const See
             return prefs.resource_planning && reserve>=1000 ? 25 : 150;
         }
         case ItemCategory::Shield:
-            return prefs.resource_planning && o.equipped[2]<o.inventory_capacity && shield_rating(o.inventory[o.equipped[2]].type)==3 ? 15 : 65;
+            return prefs.resource_planning && o.equipped[2]<o.inventory_capacity && gear_definition(o.inventory[o.equipped[2]].type).defense==3 ? 15 : 65;
         case ItemCategory::Weapon:
             return prefs.resource_planning && score_slot(prefs,o,best_weapon(prefs,o,false))>=40 ? 45 : prefs.unknown_gear_value;
         case ItemCategory::Armor:
-            return prefs.resource_planning && o.equipped[1]<o.inventory_capacity && armor_definition(o.inventory[o.equipped[1]].type).rating>=5 ? 45 : prefs.unknown_gear_value;
+            return prefs.resource_planning && o.equipped[1]<o.inventory_capacity && gear_definition(o.inventory[o.equipped[1]].type).defense>=4 ? 45 : prefs.unknown_gear_value;
+        case ItemCategory::Helm:case ItemCategory::Boots:return prefs.unknown_gear_value;
         case ItemCategory::Ammo:return 50; default:return 0;
         }
     }
@@ -399,7 +411,7 @@ int value(const ExplorerParameters& prefs,const ExplorerObservation& o,const See
         if(retention || equipment_score(prefs,o,i)>best) return 100+equipment_score(prefs,o,i);
         return reserve<600 ? std::min(100+equipment_score(prefs,o,i),120+equipment_score(prefs,o,i)/2) : 0;
     }
-    if(is_weapon(i.type)||is_armor(i.type)||is_shield(i.type)||is_ring(i.type)||is_amulet(i.type))
+    if(is_weapon(i.type)||is_worn(i.type)||is_shield(i.type)||is_ring(i.type)||is_amulet(i.type))
         return retention || upgrade(prefs,o,i) ? 100+equipment_score(prefs,o,i) : 0;
     if(is_ammo(i.type)) return retention ? 170+std::min(24,int(i.quantity))*4 : quantity(o,ARROWS)>=24 ? 0 : best_weapon(prefs,o,true)<o.inventory_capacity ? 170 : 45;
     if(is_wand(i.type)) {
@@ -486,7 +498,7 @@ bool fire_safe(const ExplorerObservation& o,const SeenItem& wand,SeenPosition ta
     if(o.fire_resistance) return true;
     if(wand.modifier==WAND_SPREADING || wand.modifier==WAND_OVERPOWERED) return false;
     int r=wand.modifier==WAND_POWERFUL ? 2 : 1;
-    for(int k=1;k<6;++k) if(o.equipped[k]<o.inventory_capacity) {
+    for(int k=1;k<8;++k) if(o.equipped[k]<o.inventory_capacity) {
         auto i=o.inventory[o.equipped[k]];
         if((i.type==RING_FIRE_IMMUNITY || i.type==DRAGONHIDE) && !i.cursed) return true;
     }
@@ -524,10 +536,11 @@ SurvivalRisk estimate_risk(const ExplorerObservation& o,const ExplorerFloor& f,c
     SurvivalRisk r;
     int armor=0,enchant=0,speed=std::max(1,int(o.speed));
     bool fire=o.fire_resistance,clarity=false,iron=false,invisible=o.invisible!=0;
-    for(int k=1;k<6;++k) if(o.equipped[k]<o.inventory_capacity) {
+    for(int k=1;k<8;++k) if(o.equipped[k]<o.inventory_capacity) {
         auto i=o.inventory[o.equipped[k]];
-        if(k==1) { armor+=armor_definition(i.type).rating; enchant+=i.enchant; }
-        if(k==2) { armor+=shield_rating(i.type); enchant+=i.enchant; }
+        if(k==1) { armor+=gear_definition(i.type).defense; enchant+=i.enchant; }
+        if(k==2) { armor+=gear_definition(i.type).defense; enchant+=i.enchant; }
+        if(k>=6) armor+=gear_definition(i.type).defense;
         if(i.type==RING_PROTECTION) armor+=i.cursed ? -1 : 1; // magnitude undisclosed
         if(!i.cursed) {
             fire=fire || i.type==RING_FIRE_IMMUNITY || i.type==DRAGONHIDE;
@@ -539,7 +552,7 @@ SurvivalRisk estimate_risk(const ExplorerObservation& o,const ExplorerFloor& f,c
         }
     }
     speed=std::max(1,speed*(o.slowed ? 2 : 1)-(o.haste ? 1 : 0));
-    int absorption=std::max(0,armor*3/4+std::clamp(enchant,-5,5)/2);
+    int absorption=std::max(0,armor+std::clamp(enchant,-MAX_EQUIPMENT_ENCHANT*2,MAX_EQUIPMENT_ENCHANT*2));
     auto add=[&](const SeenMonster& m,int d,bool uncertain) {
         if(!m.type || d>6) return;
         if(invisible && !(m.traits&MON_SEE_INVIS)) return;
@@ -1361,7 +1374,8 @@ ExplorerAction ExplorerAgent::plan_action(const ExplorerObservation& incoming) {
                 quiet_turns>=prefs.jewelry_quiet_turns && o.hp*100>=o.max_hp*prefs.jewelry_experiment_health_percent &&
                 (old==255 || !o.inventory[old].cursed) && score_slot(prefs,o,old)<=prefs.jewelry_experiment_max_score;
             if(equipped(o,s) || is_bow(i.type) || (!experiment && !upgrade(prefs,o,i))) continue;
-            bool equipment=i.category==ItemCategory::Weapon||i.category==ItemCategory::Armor||i.category==ItemCategory::Light||i.category==ItemCategory::Shield||i.category==ItemCategory::Ring||i.category==ItemCategory::Amulet;
+            bool equipment=i.category==ItemCategory::Weapon||i.category==ItemCategory::Armor||i.category==ItemCategory::Helm||
+                i.category==ItemCategory::Boots||i.category==ItemCategory::Light||i.category==ItemCategory::Shield||i.category==ItemCategory::Ring||i.category==ItemCategory::Amulet;
             if(!equipment) continue;
             bool offhand=i.category==ItemCategory::Light || i.category==ItemCategory::Shield;
             bool urgent_shield=offhand && is_shield(i.type) && (risk.unseen || risk.danger>=Danger::Serious);

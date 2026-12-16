@@ -165,7 +165,7 @@ class TurnBenchmarks(unittest.TestCase):
                         pixels[(14 + row * 7) * 128 + 10 + bit] = 255
                 if row == selected:
                     for y in range(12 + row * 7, 19 + row * 7):
-                        for x in range(7, 128):
+                        for x in range(128):
                             offset = y * 128 + x
                             pixels[offset] = 255 - pixels[offset]
             return bytes(pixels)

@@ -17,11 +17,11 @@ void check(bool ok, const char* message) {
     if(!ok) { std::fprintf(stderr, "Lighting: %s\n", message); std::exit(1); }
 }
 void arena() {
-    game = {}; game.offhand_slot = NONE; session = {NONE, DEATH, false};
+    game = {}; game.offhand_slot = game.helm_slot = game.boots_slot = NONE; session = {NONE, DEATH, false};
     game.player = {20, 15}; game.up = game.down = {NONE, NONE};
     game.hp = game.max_hp = 200; game.hunger = 255;
     game.speed = 4; game.strength = 5; game.dexterity = 4; game.random_state = 1;
-    game.weapon_slot = game.armor_slot = game.amulet_slot = game.offhand_slot = NONE;
+    game.weapon_slot = game.armor_slot = game.amulet_slot = game.offhand_slot = game.helm_slot = game.boots_slot = NONE;
     game.ring_slots[0] = game.ring_slots[1] = NONE;
     reset_feature_status();
 }
@@ -110,12 +110,12 @@ void check_lighting_offhand() {
     game.inventory[2] = {SCROLL_REMOVE_CURSE, 1};
     check(use_inventory(2, 1) && !item_is_cursed(game.inventory[1]), "shield uncurse");
     game.inventory[2] = {SCROLL_ENCHANT, 1};
-    check(use_inventory(2, 1) && equipment_enchant(game.inventory[1]) == 2 && shield_rating(game.inventory[1].type) == 2, "shield enchanting");
+    check(use_inventory(2, 1) && equipment_enchant(game.inventory[1]) == 2 && gear_definition(game.inventory[1].type).defense == 2, "shield enchanting");
     game.inventory[3] = make_equipment(PLATE_MAIL, 2); game.armor_slot = 3;
-    check(player_armor_rating() == 8 && player_armor_enchant() == 4, "combined shield armor");
-    set_equipment_enchant(game.inventory[1], 5); check(player_armor_enchant() == 5, "combined enchant upper bound");
+    check(player_defense() == 11, "combined armor and shield Defense");
+    set_equipment_enchant(game.inventory[1], 5); check(player_defense() == 12, "combined enchant upper bound");
     set_equipment_enchant(game.inventory[1], -5); set_equipment_enchant(game.inventory[3], -5);
-    check(player_armor_enchant() == -5, "combined enchant lower bound");
+    check(player_defense() == 1, "combined enchant lower bound");
     destroy_inventory_item(1); check(game.offhand_slot == NONE, "destroy shield reference");
     arena(); game.inventory[0] = {LANTERN, 150}; game.offhand_slot = 0;
     check(drop_inventory(0) && game.offhand_slot == NONE && game.ground[0].item.info == 150, "drop fuel/reference");
@@ -127,7 +127,7 @@ void check_lighting_offhand() {
           game.inventory[0].info == 175 && game.ground[0].item.info == 150, "full pack swap fuel");
     check(use_inventory(0), "equip swapped torch");
     game.magic = SAVE_MAGIC; game.version = SAVE_VERSION; game.valid = 1; game.blindness = 5;
-    Game saved = game; game = {}; game.offhand_slot = NONE; std::memcpy(&game, &saved, sizeof game);
+    Game saved = game; game = {}; game.offhand_slot = game.helm_slot = game.boots_slot = NONE; std::memcpy(&game, &saved, sizeof game);
     check(restore_startup_save(true) && std::memcmp(&game, &saved, sizeof game) == 0, "saved fuel/slot/blindness");
     game.version = SAVE_VERSION - 1; check(!restore_startup_save(true), "old save reinterpreted");
     arena(); game.inventory[0] = {POTION_BLINDNESS, 2};
@@ -162,10 +162,11 @@ void check_lighting_offhand() {
           !monster_effect(game.monsters[0], MON_CONFUSED), "polymorph blind cleanup");
     for(uint8_t type = BUCKLER; type <= TOWER_SHIELD; ++type) {
         arena(); game.inventory[0] = make_equipment(type, 2); game.offhand_slot = 0;
-        check(player_armor_rating() == shield_rating(type), "shield intrinsic defense");
+        check(player_defense() == gear_definition(type).defense + 2, "shield intrinsic defense");
         game.features[0] = {game.player, FEATURE_ENCHANTED_FORGE};
         check(resolve_feature(0, {true, 0}) && equipment_enchant(game.inventory[0]) >= 1 &&
-              equipment_enchant(game.inventory[0]) <= 3 && player_armor_rating() == shield_rating(type),
+              equipment_enchant(game.inventory[0]) <= 3 &&
+              player_defense() == gear_definition(type).defense + equipment_enchant(game.inventory[0]),
               "forge shield intrinsic/enchant");
     }
     for(uint8_t depth : {uint8_t(0), uint8_t(5), uint8_t(12)}) {

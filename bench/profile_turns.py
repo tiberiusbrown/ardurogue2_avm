@@ -450,8 +450,7 @@ def read_frame(path):
 def inventory_row(frame, row, selected):
     pixels = frame[(12 + row * 7) * 128:(19 + row * 7) * 128]
     # Remove the selection's inverse colors before comparing scrolled content.
-    return bytes(255 - value if selected and index % 128 >= 7 else value
-                 for index, value in enumerate(pixels))
+    return bytes(255 - value for value in pixels) if selected else bytes(pixels)
 
 
 def validate_browsing(case, before, before_frame, after_frame):
@@ -715,7 +714,7 @@ def main(argv=None):
         if args.emit_only:
             continue
         try:
-            if case.setup not in ("book_open","book_browse") and (case.index >= 87 or case.name.startswith("monster_trap_") or case.name in ("drink_sight", "throw_sight", "sight_expire_dense", "sight_cursed_trap")):
+            if case.setup not in ("book_open","book_browse") and (case.index >= 87 or case.name.startswith(("monster_trap_", "equip_")) or case.name in ("drink_sight", "throw_sight", "sight_expire_dense", "sight_cursed_trap")):
                 measurement = run_paginated(case, contract, case_dir, Path(lldb).resolve(), args.elf.resolve(),
                                             args.native, args.deadline_ms, args.timeout)
             else:

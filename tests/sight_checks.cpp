@@ -12,10 +12,10 @@ extern const std::string& feature_status_text();
 namespace {
 void set_wall(uint8_t x,uint8_t y) { auto n=uint16_t(y)*MAP_W+x; game.walls[n>>3]|=uint8_t(1u<<(n&7)); }
 void arena() {
-    game={}; session={NONE,DEATH,false}; game.run_seed=game.random_state=71;
+    game={}; game.helm_slot=game.boots_slot=NONE; session={NONE,DEATH,false}; game.run_seed=game.random_state=71;
     game.player={20,15}; game.up=game.player; game.down={40,15};
     game.hp=game.max_hp=100; game.hunger=255; game.speed=4;
-    game.weapon_slot=game.armor_slot=game.offhand_slot=game.amulet_slot=NONE;
+    game.weapon_slot=game.armor_slot=game.offhand_slot=game.helm_slot=game.boots_slot=game.amulet_slot=NONE;
     game.ring_slots[0]=game.ring_slots[1]=NONE; reset_feature_status();
 }
 }

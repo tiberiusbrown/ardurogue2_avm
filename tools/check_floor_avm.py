@@ -39,19 +39,24 @@ def main():
                     str(args.floor), state, str(native.resolve())], check=True)
     fields = ['walls', 'explored', 'doors', 'monsters', 'ground', 'player', 'up', 'down', 'door_count']
     root = Path(__file__).resolve().parents[1]
-    idle_line = next(i for i, line in enumerate((root / 'src/main.cpp').read_text().splitlines(), 1)
-                     if 'avm_idle();' in line)
+    # The main loop's idle: the one before it waits for A to be released.
+    main_lines = (root / 'src/main.cpp').read_text().splitlines()
+    loop = next(i for i, line in enumerate(main_lines) if 'Sleep until an interrupt' in line)
+    idle_line = next(i + 1 for i in range(loop, len(main_lines)) if 'avm_idle();' in main_lines[i])
     commands = [
         # Otherwise run-for can pass the make_floor breakpoint without stopping.
         'settings set target.process.use-delayed-breakpoints false',
-        f'breakpoint set --file main.cpp --line {idle_line}', 'run',
-        'breakpoint disable 1', 'breakpoint set --name rogue::make_floor',
+        # The emulator reads buttons as held until they are set, and startup
+        # waits for A to be released.
+        'breakpoint set --name main', 'run', 'avm button set',
+        f'breakpoint set --file main.cpp --line {idle_line}', 'continue',
+        'breakpoint disable 1 2', 'breakpoint set --name rogue::make_floor',
         'avm button set A', 'avm run-for 1s',
         f'expr -- (unsigned int)(rogue::game.run_seed = {args.seed})',
         f'expr -- (unsigned int)(rogue::game.floor = {args.floor})',
         f'expr -- (unsigned int)(rogue::game.has_amulet = {int(args.ascent)})',
         'expr -- (unsigned int)(rogue::game.random_state = 0x51ad)',
-        'breakpoint disable 2', 'avm time',
+        'breakpoint disable 3', 'avm time',
     ]
     if args.check_loading:
         render_lines = (root / 'src/render.cpp').read_text().splitlines()
@@ -61,8 +66,8 @@ def main():
             f'breakpoint set --file render.cpp --line {display_line}', 'continue',
             f'avm display save {quote((folder / "loading-first.pgm").resolve())} --mode logical',
             'avm time',
-            'breakpoint command add -s command -o "avm time" 3',
-            'breakpoint modify --auto-continue true 3',
+            'breakpoint command add -s command -o "avm time" 4',
+            'breakpoint modify --auto-continue true 4',
             # begin_generation_render tail-calls the animation renderer. Leave
             # that frame before stepping out of the original make_floor frame.
             'thread step-out',

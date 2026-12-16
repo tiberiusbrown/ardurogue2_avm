@@ -84,9 +84,10 @@ uint8_t item_icon(uint8_t type)
     if(is_shield(type)) return ICON_SHIELD;
     if(is_ammo(type)) return ICON_AMMO;
     if(is_weapon(type)) return ICON_WEAPON;
-    if(is_armor(type)) return ICON_ARMOR;
-    if(is_potion(type)) return ICON_POTION;
-    if(is_scroll(type)) return ICON_SCROLL;
+    if(is_worn(type)) return ICON_ARMOR;
+    if(is_potion(type) || is_relic_potion(type)) return ICON_POTION;
+    if(is_scroll(type) || is_relic_scroll(type)) return ICON_SCROLL;
+    if(is_relic_wand(type)) return ICON_WAND;
     if(is_amulet(type) || type == YENDOR_AMULET) return ICON_AMULET;
     if(is_ring(type)) return ICON_RING;
     if(is_wand(type)) return ICON_WAND;
@@ -937,33 +938,102 @@ __attribute__((noinline)) static void render_conditions()
     draw_condition(game.haste, F("Haste"), x, y);
     draw_condition(game.levitation, F("Levitating"), x, y);
     draw_condition(game.fire_resistance, F("Fire resist"), x, y);
+    // Speed is a turn cost, so a lower value than the base is faster.
+    const uint8_t cost = player_speed_cost();
+    draw_condition(cost < game.speed && !game.haste, F("Fast"), x, y);
+    draw_condition(cost > game.speed && !game.slowed, F("Sluggish"), x, y);
     if(x == 1) avm_draw_text_P(1, 49, F("No active effects"));
 }
 
 __attribute__((noinline)) static void render_character()
 {
     avm_draw_textf_P(1, 7, F("Level %u"), game.level);
-    if(game.level < MAX_LEVEL) avm_draw_textf_P(66, 7, F("XP %u/%u"), game.xp, level_xp(game.level));
-    else avm_draw_text_P(66, 7, F("XP Max"));
+    if(game.level < MAX_LEVEL) avm_draw_textf_P(40, 7, F("XP %u/%u"), game.xp, level_xp(game.level));
+    else avm_draw_text_P(40, 7, F("XP Max"));
+    avm_draw_textf_P(90, 7, F("Food %u%%"), static_cast<uint8_t>(game.hunger * 100u / 255));
     avm_draw_textf_P(1, 14, F("HP %u/%u"), game.hp, player_max_hp());
     avm_draw_textf_P(66, 14, F("MP %u/%u"), game.mana, player_max_mana());
     const uint8_t strength = player_strength();
     avm_draw_textf_P(1, 21, F("Strength %u"), strength);
-    avm_draw_textf_P(66, 21, F("Armor %u"), player_armor_rating());
-    avm_draw_textf_P(1, 28, F("Dexterity %u"), player_dexterity());
-    const WeaponDefinition weapon = weapon_definition(game.weapon_slot < INVENTORY
-        ? game.inventory[game.weapon_slot].type : uint8_t(NO_ITEM));
-    avm_draw_textf_P(66, 28, F("Damage %u-%u"),
-        physical_raw_damage(weapon.minimum_damage, strength),
-        physical_raw_damage(weapon.maximum_damage, strength));
-    avm_draw_textf_P(1, 35, F("Magic res. %u"), game.magic_resistance);
-    // Speed is a turn cost, so a lower value than the base is faster.
-    const uint8_t cost = player_speed_cost();
-    avm_draw_text_P(66, 35, cost < game.speed ? F("Speed Fast") :
-        cost > game.speed ? F("Speed Slow") : F("Speed Normal"));
-    avm_draw_textf_P(1, 42, F("Light %u"), player_light_radius());
-    avm_draw_textf_P(66, 42, F("Food %u%%"), static_cast<uint8_t>(game.hunger * 100u / 255));
+    avm_draw_textf_P(66, 21, F("Dexterity %u"), player_dexterity());
+    // Damage before the target's Defense; a dagger deals it twice.
+    const uint8_t type = equipped_type(game.weapon_slot);
+    const WeaponDefinition weapon = weapon_definition(type);
+    const int8_t enchant = type ? equipment_enchant(game.inventory[game.weapon_slot]) : 0;
+    const auto cursor = avm_draw_textf_P(1, 28, F("Damage %u-%u"),
+        physical_raw_damage(weapon.minimum_damage, strength, enchant),
+        physical_raw_damage(weapon.maximum_damage, strength, enchant));
+    if(weapon_strikes_twice(type)) avm_draw_text_P(cursor.x, 28, F(" x2"));
+    avm_draw_textf_P(66, 28, F("Defense %u"), player_defense());
+    avm_draw_textf_P(1, 35, F("Aim %u"), player_accuracy());
+    avm_draw_textf_P(66, 35, F("Dodge %u"), player_dodge());
+    avm_draw_textf_P(1, 42, F("Magic res. %u"), game.magic_resistance);
+    avm_draw_textf_P(66, 42, F("Light %u"), player_light_radius());
     render_conditions();
+}
+
+// What the selected weapon, armor or relic does, in one line.
+__attribute__((noinline)) static void render_item_summary(const Item& item)
+{
+    const uint8_t type = item.type;
+    const bool known = item_is_identified(item);
+    const bool cursed = known && item_is_cursed(item);
+    const int8_t enchant = known ? equipment_enchant(item) : 0;
+    const char AVM_PROGMEM* text = nullptr;
+    int16_t x = 1;
+    if(is_weapon(type)) {
+        const WeaponDefinition roll = shown_damage(type, enchant);
+        x = avm_draw_textf_P(1, 63, is_bow(type) ? F("Shoots %d-%d") : F("Damage %d-%d"),
+            roll.minimum_damage, roll.maximum_damage).x;
+        switch(type) {
+        case SHORT_BOW: text = F("range 5"); break;
+        case LONG_BOW: text = F("range 6"); break;
+        case DAGGER: text = F("strikes twice"); break;
+        case SPEAR: text = F("reaches 2 ahead"); break;
+        case LONG_SWORD: text = F("Defense +1"); break;
+        case MACE: text = F("ignores Defense"); break;
+        case TWO_HANDED_SWORD: text = F("sweeps, no shield"); break;
+        case STORMBRINGER: text = F("arcs, may bite"); break;
+        case GLASS_SWORD: text = F("may shatter"); break;
+        default: text = F("crushes, shoves"); break;
+        }
+    } else if(is_armor(type) || is_shield(type) || is_helm(type) || is_boots(type)) {
+        const GearDefinition gear = gear_definition(type);
+        const int8_t defense = static_cast<int8_t>(gear.defense + enchant);
+        int8_t dodge = gear.dodge;
+        if(type == WINGED_BOOTS && cursed) dodge = -2;
+        if(defense) x = avm_draw_textf_P(1, 63, F("Defense %d"), defense).x;
+        if(dodge) {
+            if(x > 1) x = avm_draw_text_P(x, 63, F(", ")).x;
+            x = avm_draw_textf_P(x, 63, F("Dodge %c%u"), dodge < 0 ? '-' : '+',
+                static_cast<uint8_t>(dodge < 0 ? -dodge : dodge)).x;
+        }
+        switch(type) {
+        case DRAGONHIDE: text = cursed ? F("burns") : F("fireproof"); break;
+        case TITAN_PLATE: if(cursed) text = F("slow"); break;
+        case MINERS_HELM: text = F("light +1"); break;
+        case HORNED_HELM: text = cursed ? F("Strength -2") : F("Strength +2"); break;
+        case SEEING_HELM: text = cursed ? F("light -1") : F("true sight"); break;
+        case SOFT_BOOTS: text = F("Foes notice you late"); break;
+        case SPEED_BOOTS: text = cursed ? F("you move slower") : F("you move faster"); break;
+        case WINGED_BOOTS: if(!cursed) text = F("over traps"); break;
+        default: break;
+        }
+    } else {
+        switch(type) {
+        case ARROWS: text = F("Shoot with a bow, or throw"); break;
+        case ELIXIR_OF_LIFE: text = F("Full heal, max HP +10"); break;
+        case TITANS_BLOOD: text = F("Strength +2, Dexterity +1"); break;
+        case SCROLL_ANNIHILATION: text = F("Slays every foe you see"); break;
+        case SCROLL_STASIS: text = F("Freezes every foe here"); break;
+        case WAND_DEATH: text = F("Slays one foe"); break;
+        case WAND_STORMS: text = F("Lightning hits all you see"); break;
+        default: break;
+        }
+    }
+    if(!text) return;
+    if(x > 1) x = avm_draw_text_P(x, 63, F(", ")).x;
+    avm_draw_text_P(x, 63, text);
 }
 
 // Keep the modal rendering boundary visible to complete-response profiling.
@@ -1002,17 +1072,24 @@ __attribute__((noinline)) void render_inventory(const char AVM_PROGMEM* prompt,
         }
         const Item& item = game.inventory[entry];
         if(entry == selection) {
-            avm_draw_filled_rect_white(7, y - 6, 121, 7);
+            avm_draw_filled_rect_white(0, y - 6, 128, 7);
             avm_set_text_mode(AVM_TEXT_BLACK_TRANSPARENT);
         }
-        draw_item_text(8, y, item);
-        if(game.weapon_slot == entry || game.armor_slot == entry || game.offhand_slot == entry ||
-           game.amulet_slot == entry || game.ring_slots[0] == entry ||
-           game.ring_slots[1] == entry)
-            avm_draw_text_P(116, y, F("*"));
+        // Marks share the indent, leaving the rest of the row for the name:
+        // a small square for gear in use and "!" for a known curse.
+        if(wielded_or_worn(entry) || game.offhand_slot == entry || game.amulet_slot == entry ||
+           game.ring_slots[0] == entry || game.ring_slots[1] == entry) {
+            if(entry == selection) avm_draw_filled_rect_black(1, y - 4, 3, 3);
+            else avm_draw_filled_rect_white(1, y - 4, 3, 3);
+        }
         if(item_is_identified(item) && item_is_cursed(item))
-            avm_draw_text_P(123, y, F("!"));
+            avm_draw_text_P(5, y, F("!"));
+        draw_item_text(8, y, item);
         avm_set_text_mode(AVM_TEXT_OVERWRITE);
+    }
+    if(selection < INVENTORY) {
+        avm_draw_filled_rect_white(1, 55, 127, 1);
+        render_item_summary(game.inventory[selection]);
     }
 }
 
@@ -1022,7 +1099,7 @@ __attribute__((noinline)) void render_spellbook(uint8_t book, const SpellbookVie
     avm_draw_filled_rect_black(0, 0, 128, 64);
     avm_draw_text(1, 7, spellbook_name(book));
     avm_draw_filled_rect_white(1, 9, 127, 1);
-    for(uint8_t row = 0; row < INVENTORY_VISIBLE_ROWS; ++row) {
+    for(uint8_t row = 0; row < SPELLBOOK_VISIBLE_ROWS; ++row) {
         uint8_t spell = view.entry_at(static_cast<uint8_t>(top + row));
         if(spell == NONE) break;
         int16_t y = static_cast<int16_t>(18 + row * 7);

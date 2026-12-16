@@ -14,18 +14,29 @@ balance evidence. Its availability measurements are historical.
 
 ## Current behavior
 
+The equipment and jewelry below are current. Everything after this section
+describes the 2026-10-10 ten-artifact build and its measurements.
+
 | Artifact | Uncursed effect | Cursed effect |
 | --- | --- | --- |
-| Stormbringer | Melee 6–10, accuracy +2; orthogonal 3–6 physical splash; 1/16 chance of one self-damage after a successful hit | Same offense; 1–2 self-damage on every hit |
-| Glass Sword | Melee 8–14, accuracy +4; shatters after damage on 1/256 successful hits | Shatters on 1/16 successful hits |
-| Hammer of Ruin | Melee 6–10, accuracy +1; 1/3 chance to double post-armor damage and force surviving target away | Same heavy hits; independent 1/4 player recoil opposite attack |
-| Dragonhide | Armor 7; fire immunity | Same armor; fire vulnerability, doubled once before saving throw |
-| Titan Plate | Armor 12; no speed penalty | Effective speed cost +4 |
+| Stormbringer | Damage 5-8; 3-6 splash to neighbors, reduced by their armor; 1/16 chance of one self-damage after a successful hit | Same offense; 1-2 self-damage on every hit |
+| Glass Sword | Damage 10-14; shatters after damage on 1/256 successful hits | Shatters on 1/16 successful hits |
+| Hammer of Ruin | Damage 6-9, ignores Defense; 1/3 chance to force a surviving target away | Same hits; independent 1/4 player recoil opposite attack |
+| Dragonhide | Defense 4, Dodge +1; fire immunity | Same armor; fire vulnerability, doubled once before saving throw |
+| Titan Plate | Defense 7, Dodge -2; no speed penalty | Effective speed cost +4 |
+| Horned Helm | Defense 2; Strength +2 | Strength -2 |
+| Helm of Seeing | Defense 1; sees invisible creatures | Light radius -1 |
+| Boots of Speed | Dodge +1; speed cost -1 | Speed cost +1 |
+| Winged Boots | Dodge +1; float over traps | Dodge -2, no floating |
 | Ring of Invisibility | Permanent invisibility while equipped | Cancels temporary invisibility; no concealment |
-| Ring of Reprisal | +2 armor; 1/2 chance of a turn-free normal melee counterattack after damaging monster melee | No passive armor/counters; 1/4 chance of one extra self-damage |
-| Ring of the Hunt | +2 armor; arrows gain +8 accuracy and +6 raw damage, with or without a bow | No passive armor; −6 accuracy and −4 raw arrow damage, clamped to at least one |
-| Phoenix Heart | +20 maximum HP; effective speed cost −2; consumed on lethal damage, restoring full effective maximum HP after removal | No passive benefits or resurrection |
-| Heart of the Giant | +40 maximum HP; effective speed cost −2 | Maximum HP −12; no speed benefit |
+| Ring of Reprisal | Defense +2; 1/2 chance of a turn-free normal melee counterattack after damaging monster melee | No passive Defense/counters; 1/4 chance of one extra self-damage |
+| Ring of the Hunt | Defense +2; arrows gain +8 Aim and +6 raw damage, with or without a bow | No passive Defense; -6 Aim and -4 raw arrow damage, clamped to at least one |
+| Phoenix Heart | +20 maximum HP; effective speed cost -2; consumed on lethal damage, restoring full effective maximum HP after removal | No passive benefits or resurrection |
+| Heart of the Giant | +40 maximum HP; effective speed cost -2 | Maximum HP -12; no speed benefit |
+
+Six one-use relics share the artifact schedule at 1/32 each: Elixir of Life,
+Titan's Blood, Scroll of Annihilation, Scroll of Stasis, Wand of Death and Wand
+of Storms. Their effects are listed in the [README](../README.md#artifacts-and-relics).
 
 Reprisal and Hunt do not confer invisibility. Artifact jewelry modifiers are
 inherent fixed magnitudes rather than inferred enchantments. Increasing maximum

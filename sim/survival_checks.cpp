@@ -20,7 +20,7 @@ void arena() {
     game={}; session={NONE,DEATH,false}; game.run_seed=game.random_state=321;
     game.player={10,10}; game.up={10,10}; game.down={50,20}; game.hp=game.max_hp=80;
     game.level=5; game.speed=4; game.strength=7; game.dexterity=6; game.hunger=220;
-    game.weapon_slot=game.armor_slot=game.offhand_slot=game.amulet_slot=game.ring_slots[0]=game.ring_slots[1]=NONE;
+    game.weapon_slot=game.armor_slot=game.offhand_slot=game.helm_slot=game.boots_slot=game.amulet_slot=game.ring_slots[0]=game.ring_slots[1]=NONE;
     std::memset(game.walls,255,sizeof game.walls);
     for(int y=8;y<=12;++y) for(int x=8;x<=12;++x) carve(uint8_t(x),uint8_t(y));
     game.monsters[0]={{11,10},PHANTOM,16,0,{0,0},MON_AGGRO};

@@ -43,8 +43,11 @@ constexpr uint8_t SEE_INVISIBLE_EARLY_PERCENT = 18;
 constexpr uint8_t NATURAL_REGENERATION_INTERVAL = 128;
 constexpr uint8_t HEALING_MIN_QUARTERS = 2;
 constexpr uint8_t HEALING_RANDOM_QUARTERS = 2;
-constexpr uint8_t LATE_STRENGTH_PERCENT = 75;
-constexpr uint8_t LATE_HEALTH_PERCENT = 65;
+constexpr uint8_t LATE_STRENGTH_PERCENT = 140;
+constexpr uint8_t LATE_HEALTH_PERCENT = 70;
+// Carrying the amulet enrages the dungeon: every monster met on the way up
+// strikes and endures at least this much.
+constexpr uint8_t ASCENT_MIN_STRENGTH = 8, ASCENT_MIN_HEALTH = 18, ASCENT_MONSTERS = 8;
 constexpr uint8_t PHANTOM_STRENGTH = 4;
 constexpr uint8_t PHANTOM_DEXTERITY = 3;
 constexpr uint8_t PHANTOM_HEALTH = 10;
@@ -63,7 +66,7 @@ constexpr uint8_t MAX_LEVEL = 50;
 constexpr uint16_t level_xp(uint8_t level) { return static_cast<uint16_t>(4 + level * 3); }
 constexpr uint8_t SAVE_MAGIC = 0xa7;
 // Room descriptors are generation scratch, no longer part of the saved layout.
-constexpr uint8_t SAVE_VERSION = 34;
+constexpr uint8_t SAVE_VERSION = 35;
 
 enum ItemType : uint8_t {
     NO_ITEM, FOOD,
@@ -88,6 +91,12 @@ enum ItemType : uint8_t {
     CHAIN_MAIL = ARMOR_FIRST, LEATHER_ARMOR, RING_MAIL, SCALE_MAIL, SPLINT_MAIL, PLATE_MAIL,
     DRAGONHIDE, TITAN_PLATE,
     ARMOR_LAST = TITAN_PLATE,
+    HELM_FIRST,
+    LEATHER_CAP = HELM_FIRST, IRON_HELM, MINERS_HELM, HORNED_HELM, SEEING_HELM,
+    HELM_LAST = SEEING_HELM,
+    BOOTS_FIRST,
+    LEATHER_BOOTS = BOOTS_FIRST, IRON_BOOTS, SOFT_BOOTS, SPEED_BOOTS, WINGED_BOOTS,
+    BOOTS_LAST = WINGED_BOOTS,
     OFFHAND_FIRST,
     CANDLE = OFFHAND_FIRST, TORCH, LANTERN, GLOWING_ORB,
     BUCKLER, ROUND_SHIELD, TOWER_SHIELD,
@@ -121,7 +130,13 @@ enum ItemType : uint8_t {
     WAND_STRIKING, WAND_ICE, WAND_POLYMORPH, WAND_LIGHTNING,
     WAND_DOMINATION,
     WAND_LAST = WAND_DOMINATION,
-    SPELLBOOK
+    SPELLBOOK,
+    // Unique consumables. They are always known by name and never stack.
+    RELIC_FIRST,
+    ELIXIR_OF_LIFE = RELIC_FIRST, TITANS_BLOOD, SCROLL_ANNIHILATION, SCROLL_STASIS,
+    WAND_DEATH, WAND_STORMS,
+    RELIC_LAST = WAND_STORMS,
+    ITEM_TYPE_COUNT
 };
 // Single source for IDs, costs, study, targeting, generation and flash text.
 #define SPELL_DEFINITIONS(X) \
@@ -266,7 +281,19 @@ constexpr bool is_light(uint8_t type) { return type >= CANDLE && type <= GLOWING
 constexpr bool is_fueled_light(uint8_t type) { return type >= CANDLE && type <= LANTERN; }
 constexpr bool is_shield(uint8_t type) { return type >= BUCKLER && type <= TOWER_SHIELD; }
 constexpr bool is_offhand(uint8_t type) { return type >= OFFHAND_FIRST && type <= OFFHAND_LAST; }
-constexpr bool is_equipment(uint8_t type) { return is_weapon(type) || is_armor(type) || is_shield(type); }
+constexpr bool is_helm(uint8_t type) { return type >= HELM_FIRST && type <= HELM_LAST; }
+constexpr bool is_boots(uint8_t type) { return type >= BOOTS_FIRST && type <= BOOTS_LAST; }
+// Body armor, helms and boots.
+constexpr bool is_worn(uint8_t type) { return is_armor(type) || is_helm(type) || is_boots(type); }
+constexpr bool is_relic(uint8_t type) { return type >= RELIC_FIRST && type <= RELIC_LAST; }
+constexpr bool is_relic_potion(uint8_t type) { return type == ELIXIR_OF_LIFE || type == TITANS_BLOOD; }
+constexpr bool is_relic_scroll(uint8_t type) { return type == SCROLL_ANNIHILATION || type == SCROLL_STASIS; }
+constexpr bool is_relic_wand(uint8_t type) { return type == WAND_DEATH || type == WAND_STORMS; }
+constexpr uint8_t RELIC_WAND_CHARGES = 3;
+constexpr uint8_t ELIXIR_HEALTH = 10, MAX_TITAN_STRENGTH = 14;
+constexpr uint8_t STASIS_TURNS = 12, RELIC_LORD_DAMAGE = 40;
+// Gear that carries an enchantment.
+constexpr bool is_equipment(uint8_t type) { return is_weapon(type) || is_worn(type) || is_shield(type); }
 constexpr bool uses_full_info(uint8_t type) { return is_ammo(type) || is_light(type) || type == SPELLBOOK; }
 constexpr uint8_t light_bonus(uint8_t type) {
     return type == CANDLE ? 1 : type == TORCH || type == GLOWING_ORB ? 2 : type == LANTERN ? 3 : 0;
@@ -277,17 +304,16 @@ constexpr uint8_t light_initial_fuel(uint8_t type) {
 constexpr uint8_t fuel_denominator(uint8_t type) {
     return type == LANTERN ? 6 : type == CANDLE || type == TORCH ? 2 : 0;
 }
-constexpr uint8_t shield_rating(uint8_t type) {
-    return type == BUCKLER ? 1 : type == ROUND_SHIELD ? 2 : type == TOWER_SHIELD ? 3 : 0;
-}
 constexpr bool is_artifact(uint8_t type)
 {
     return (type >= STORMBRINGER && type <= HAMMER_OF_RUIN) ||
            (type >= DRAGONHIDE && type <= TITAN_PLATE) ||
+           (type >= HORNED_HELM && type <= SEEING_HELM) ||
+           (type >= SPEED_BOOTS && type <= WINGED_BOOTS) || is_relic(type) ||
            (type >= RING_INVISIBILITY && type <= RING_HUNT) ||
            (type >= AMULET_PHOENIX_HEART && type <= AMULET_HEART_OF_GIANT);
 }
-constexpr uint8_t ARTIFACT_COUNT = 10;
+constexpr uint8_t ARTIFACT_COUNT = 20;
 constexpr bool is_potion(uint8_t type)
 {
     return type >= POTION_FIRST && type <= POTION_LAST;
@@ -464,14 +490,16 @@ constexpr uint8_t ITEM_CURSED = 0x40;
 constexpr uint8_t ITEM_IDENTIFIED = 0x80;
 
 // Inherent capability belongs to type definitions, never to instance info.
-struct WeaponDefinition { uint8_t minimum_damage, maximum_damage; int8_t accuracy; };
-struct ArmorDefinition { uint8_t rating; };
-struct RangedWeaponDefinition { uint8_t minimum_damage, maximum_damage; int8_t accuracy; uint8_t range; };
+// A hit deals a weapon roll, plus enchantment and strength, minus Defense.
+struct WeaponDefinition { uint8_t minimum_damage, maximum_damage; };
+// Defense lowers each physical hit; Dodge makes the wearer harder to hit.
+struct GearDefinition { uint8_t defense; int8_t dodge; };
+struct RangedWeaponDefinition { uint8_t minimum_damage, maximum_damage, range; };
 constexpr RangedWeaponDefinition ranged_weapon_definition(uint8_t type)
 {
-    return type == SHORT_BOW ? RangedWeaponDefinition{4, 7, 1, 5} :
-           type == LONG_BOW ? RangedWeaponDefinition{5, 8, 0, MAX_BOW_RANGE} :
-                             RangedWeaponDefinition{1, 2, -2, 3};
+    return type == SHORT_BOW ? RangedWeaponDefinition{4, 7, 5} :
+           type == LONG_BOW ? RangedWeaponDefinition{5, 8, MAX_BOW_RANGE} :
+                             RangedWeaponDefinition{1, 2, 3};
 }
 static_assert(ranged_weapon_definition(SHORT_BOW).range <= MAX_BOW_RANGE &&
               ranged_weapon_definition(LONG_BOW).range <= MAX_BOW_RANGE, "bow exceeds viewport");
@@ -479,30 +507,59 @@ constexpr uint8_t maximum_stack(uint8_t type) { return uses_full_info(type) ? 25
 constexpr WeaponDefinition weapon_definition(uint8_t type)
 {
     switch(type) {
-    case SHORT_BOW: case LONG_BOW: return {1, 2, -2};
-    case DAGGER: return {1, 4, 2};
-    case SPEAR: return {2, 5, 1};
-    case LONG_SWORD: return {2, 6, 0};
-    case MACE: return {3, 7, -1};
-    case TWO_HANDED_SWORD: return {4, 8, -2};
-    case STORMBRINGER: return {6, 10, 2};
-    case GLASS_SWORD: return {8, 14, 4};
-    case HAMMER_OF_RUIN: return {6, 10, 1};
-    default: return {UNARMED_MIN_DAMAGE, UNARMED_MAX_DAMAGE, 0};
+    case SHORT_BOW: case LONG_BOW: return {1, 2};
+    case DAGGER: return {1, 2};
+    case SPEAR: return {2, 5};
+    case LONG_SWORD: return {3, 6};
+    case MACE: return {3, 5};
+    case TWO_HANDED_SWORD: return {4, 8};
+    case STORMBRINGER: return {5, 8};
+    case GLASS_SWORD: return {10, 14};
+    case HAMMER_OF_RUIN: return {6, 9};
+    default: return {UNARMED_MIN_DAMAGE, UNARMED_MAX_DAMAGE};
     }
 }
-constexpr ArmorDefinition armor_definition(uint8_t type)
+// The damage a weapon rolls before Defense, as shown to the player. A bow's
+// numbers are those of its shot.
+constexpr WeaponDefinition shown_damage(uint8_t type, int8_t enchant)
+{
+    WeaponDefinition roll = weapon_definition(type);
+    if(is_bow(type)) {
+        const RangedWeaponDefinition bow = ranged_weapon_definition(type);
+        roll = {bow.minimum_damage, bow.maximum_damage};
+    }
+    const int low = roll.minimum_damage + enchant, high = roll.maximum_damage + enchant;
+    return {static_cast<uint8_t>(low > 0 ? low : 1), static_cast<uint8_t>(high > 0 ? high : 1)};
+}
+// Each weapon family has one trait.
+constexpr bool weapon_strikes_twice(uint8_t type) { return type == DAGGER; }
+constexpr bool weapon_reaches(uint8_t type) { return type == SPEAR; }
+constexpr bool weapon_sweeps(uint8_t type) { return type == TWO_HANDED_SWORD; }
+constexpr bool weapon_crushes(uint8_t type) { return type == MACE || type == HAMMER_OF_RUIN; }
+constexpr uint8_t weapon_parry(uint8_t type) { return type == LONG_SWORD ? 1 : 0; }
+constexpr GearDefinition gear_definition(uint8_t type)
 {
     switch(type) {
-    case LEATHER_ARMOR: return {1};
-    case RING_MAIL: return {2};
-    case SCALE_MAIL: return {3};
-    case CHAIN_MAIL: return {4};
-    case SPLINT_MAIL: return {5};
-    case PLATE_MAIL: return {6};
-    case DRAGONHIDE: return {7};
-    case TITAN_PLATE: return {12};
-    default: return {0};
+    case LEATHER_ARMOR: return {1, 2};
+    case RING_MAIL: return {2, 1};
+    case SCALE_MAIL: return {3, 0};
+    case CHAIN_MAIL: return {3, 1};
+    case SPLINT_MAIL: return {4, 0};
+    case PLATE_MAIL: return {5, -2};
+    case DRAGONHIDE: return {4, 1};
+    case TITAN_PLATE: return {7, -2};
+    case BUCKLER: return {1, 1};
+    case ROUND_SHIELD: return {2, 0};
+    case TOWER_SHIELD: return {3, -2};
+    case LEATHER_CAP: return {1, 0};
+    case IRON_HELM: return {2, -1};
+    case MINERS_HELM: return {1, 0};
+    case HORNED_HELM: return {2, 0};
+    case SEEING_HELM: return {1, 0};
+    case LEATHER_BOOTS: return {0, 1};
+    case IRON_BOOTS: return {1, 0};
+    case SPEED_BOOTS: case WINGED_BOOTS: return {0, 1};
+    default: return {0, 0};
     }
 }
 
@@ -576,8 +633,8 @@ constexpr bool wand_afflicted(const Item& item)
 }
 constexpr bool wand_needs_direction(const Item& item)
 {
-    return wand_modifier(item) == WAND_NORMAL ||
-           wand_modifier(item) == WAND_POWERFUL;
+    return item.type != WAND_STORMS && (wand_modifier(item) == WAND_NORMAL ||
+           wand_modifier(item) == WAND_POWERFUL);
 }
 // Quantities, accessory magnitudes and wand charges only. Equipment callers
 // must use equipment_enchant/set_equipment_enchant; this is not a combat API.
@@ -634,6 +691,7 @@ struct Game {
     uint8_t haste, levitation, fire_resistance; // Zero means inactive; append saved timers.
     uint8_t mana;
     uint32_t known_spells;
+    uint8_t helm_slot, boots_slot;
     HighScores high_scores; // Kept by start_new, so it must stay last.
 };
 
@@ -693,7 +751,7 @@ extern Game game;
 extern Session session;
 
 #if defined(__AVM__)
-static_assert(sizeof(Game) == 864 + 4 * (GROUND_ITEMS - 16) + 2 * (INVENTORY - 16), "Game saved layout changed");
+static_assert(sizeof(Game) == 866 + 4 * (GROUND_ITEMS - 16) + 2 * (INVENTORY - 16), "Game saved layout changed");
 static_assert(offsetof(Game, high_scores) == sizeof(Game) - 11, "high scores must stay last");
 #endif
 static_assert(sizeof(Monster) == 8, "monster layout changed");

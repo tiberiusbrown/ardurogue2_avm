@@ -288,8 +288,8 @@ __attribute__((noinline)) static InputAction repeat_last_action()
         const Item& item = game.inventory[repeat];
         ui.selection = repeat;
         ui.use_target = NONE;
-        if(is_equipment(item.type) || is_offhand(item.type) ||
-           is_ring(item.type) || is_amulet(item.type))
+        if((is_equipment(item.type) || is_offhand(item.type) ||
+            is_ring(item.type) || is_amulet(item.type)) && !wielded_or_worn(repeat))
             return INPUT_USE_INVENTORY;
         // Cursed and unreliable wands fire without asking, so A never repeats them.
         if(is_wand(item.type) && !wand_afflicted(item)) return aim_wand(repeat);
@@ -500,9 +500,10 @@ __attribute__((noinline)) InputAction handle_input(uint8_t buttons)
                 if(slot != NONE) {
                     uint8_t type = game.inventory[slot].type;
                     uint8_t target = NONE;
-                    if(is_wand(type)) {
+                    if(is_wand(type) || is_relic_wand(type)) {
                         status_clear();
-                        session.repeat_slot = slot;
+                        // A never repeats a relic's precious charges.
+                        if(is_wand(type)) session.repeat_slot = slot;
                         pending = aim_wand(slot);
                     } else if(type == SCROLL_TAMING) {
                         ui.selection = slot;
@@ -521,7 +522,7 @@ __attribute__((noinline)) InputAction handle_input(uint8_t buttons)
                         target = choose_item(F("Enchant which item?"), nullptr);
                     else if(type == SCROLL_REMOVE_CURSE)
                         target = choose_item(F("Uncurse which item?"), nullptr);
-                    if(!is_wand(type) && ui.mode != WAND_DIRECTION) {
+                    if(!is_wand(type) && !is_relic_wand(type) && ui.mode != WAND_DIRECTION) {
                         status_clear();
                         // Pagination restores the background if needed; the
                         // main loop otherwise draws only the completed turn.
@@ -645,7 +646,8 @@ __attribute__((noinline)) uint8_t choose_book_spell(uint8_t slot)
     uint8_t selection = view.move(NONE, 1), top = 0;
     if(selection == NONE) return NONE;
     for(;;) {
-        InventoryView::keep_row_visible(view.position(selection), view.count(), top);
+        InventoryView::keep_row_visible(view.position(selection), view.count(), top,
+                                        SPELLBOOK_VISIBLE_ROWS);
         render_spellbook(book, view, selection, top);
         avm_display(false);
         for(;;) {

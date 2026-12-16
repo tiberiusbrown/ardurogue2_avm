@@ -16,7 +16,7 @@ void arena() {
     game.player={20,15}; game.up={2,2}; game.down={40,25};
     game.run_seed=game.random_state=71; game.hp=game.max_hp=100;
     game.hunger=255; game.speed=1; game.level=30; game.known_spells=1;
-    game.weapon_slot=game.armor_slot=game.amulet_slot=game.offhand_slot=NONE;
+    game.weapon_slot=game.armor_slot=game.amulet_slot=game.offhand_slot=game.helm_slot=game.boots_slot=NONE;
     game.ring_slots[0]=game.ring_slots[1]=NONE;
     game.inventory[19]={GLOWING_ORB,0}; game.offhand_slot=19;
     reset_feature_status();
@@ -58,7 +58,7 @@ void books() {
     uint8_t selected=view.move(NONE,1),top=0;
     require(selected==REPULSION && view.position(selected)==1,"book navigation did not skip known members");
     while(view.move(selected,1)!=selected) selected=view.move(selected,1);
-    InventoryView::keep_row_visible(view.position(selected),view.count(),top);
+    InventoryView::keep_row_visible(view.position(selected),view.count(),top,SPELLBOOK_VISIBLE_ROWS);
     require(selected==BLOOD_BOLT && top==8 && view.entry_at(top)==EXCHANGE,"seven-row book scrolling");
     require(view.move(selected,-1)==SLUMBER,"book upward navigation");
     SpellbookView completed{spellbook_mask(BOOK_CONTROL),0xffff};

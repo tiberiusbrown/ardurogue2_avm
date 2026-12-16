@@ -32,13 +32,15 @@ depth, pick up the Yendor Amulet, then climb back to the surface to win.
 Upward travel is blocked until the Amulet is acquired. After that, downward
 travel is blocked. Death also ends the run.
 
-Each floor has connected rooms, corridors, doors, monsters, food, potions,
-scrolls, weapons, armor, rings, and amulets. Explore the dungeon, fight by
+Most floors have connected rooms, corridors, doors, monsters, food, potions,
+scrolls, weapons, armor, helms, boots, rings, and amulets. Depths 3-15 can
+instead be open caves with no doors: one floor in four on the way down and one
+in two on the way back. Explore the dungeon, fight by
 walking into enemies, manage hunger, and gain levels. Only the active floor
 exists. Descending permanently discards it. On the return journey, each depth
 is a newly generated floor,
 distinct from the floor at that depth during descent. Ascent floors have fresh
-terrain, doors, and monsters, but no ordinary random loot. This follows the
+terrain, doors, and monsters, but no ordinary random loot or artifacts. This follows the
 classic Rogue nonpersistent-floor model and saves 112 bytes of AVM RAM.
 The active floor's explored map uses one bit per tile, and a spare bit in each
 door coordinate records whether that door is open and another whether it is
@@ -50,8 +52,8 @@ Arrows use all eight info bits as unsigned quantity
 known. Wands use four charge bits, three modifier bits,
 and an individual identification bit. Ground slots store coordinates and a
 complete item.
-Save version 34 stores one active floor, four companions and the high score table in an
-888-byte AVM `Game`. Generation uses one temporary feature descriptor and flash templates,
+Save version 35 stores one active floor, four companions and the high score table in an
+890-byte AVM `Game`. Generation uses one temporary feature descriptor and flash templates,
 with no room records. Version 33 and older saves are incompatible; no migration is attempted.
 Ammo, weapons and armor each occupy contiguous `ItemType` ranges. Inserting
 Ammo near Food and bows within Weapons shifts raw saved item IDs. Long sword and chain mail preserve
@@ -127,7 +129,7 @@ invisibility. Cursed accessories reverse applicable bonuses and cannot be
 removed once equipped. Fire immunity protects against dragon breath, while a
 cursed fire ring doubles its damage before magic resistance.
 Their unknown descriptions are independently permuted each run. Equipping
-weapons, armor, rings, or amulets identifies them; until then, item text hides
+weapons, armor, helms, boots, rings, or amulets identifies them; until then, item text hides
 equipment bonuses and the true types of jewelry.
 
 All sixteen regular enemy species and the Lord of Darkness use ArduRogue's
@@ -169,9 +171,8 @@ Each activation spends one charge and one turn. Non-digging shots show
 ArduRogue's accumulating animated ray. Fire wands add an animated three-by-three
 burst, or five-by-five when powerful. Dragon breath keeps its five-tile range,
 ordinary three-by-three burst, and fire immunity rules. Its fire damage is now
-6..13 with a one-in-three eligible-turn breath chance. Measured progression
-adjustments also use Zombie STR 3, Troll STR 9, Dragon armor 7, and Lord armor 7 /
-HP 112; other monster definitions remain unchanged.
+6..13 with a one-in-three eligible-turn breath chance. Monster statistics are
+listed in `src/combat.cpp`.
 
 Select **Throw/Shoot** from the action menu, choose a potion, then press a
 direction. It travels up to eight tiles and shatters on the first monster,
@@ -188,192 +189,120 @@ Canceling that selection still consumes the scroll, as in ArduRogue.
 
 New players start with 18 HP, STR 5, DEX 4, magic resistance (MR) 2, and
 speed 4. Level-ups add 3 maximum HP and restore health. Every fourth level
-adds 1 MR; `(level - 1) / 3` adds physical accuracy. Levels do not increase
-STR or raw damage. Speed still controls action frequency.
+adds 1 MR; `(level - 1) / 3` adds Aim. Levels do not increase STR or raw damage.
 
-Both sides use the same physical hit rule: roll `0..(2 * accuracy + evasion)`
-and hit if the roll is at least evasion. Each input caps at 84 so the RNG's
-byte-sized range never overflows. Monster DEX supplies accuracy and evasion.
-Player effective DEX is base DEX plus dexterity rings, clamped to 0..84;
-it supplies evasion and, with the level bonus, weapon type accuracy modifier,
-and attack rings, accuracy. Long sword adds no accuracy. Cursed attack rings
-reduce accuracy. Weapon enchantment never changes accuracy.
-DEX affects neither damage, absorption, nor MR.
+A physical attack works the same way for both sides:
 
-Seven weapons, including two bows, share a single weapon slot and icon:
+1. **Hit.** The chance is 75%, plus 5% for each point the attacker's Aim
+   exceeds the defender's Dodge (minus 5% for each point below), limited to
+   25..95%.
+2. **Damage.** Roll the weapon's listed range evenly, then add its enchantment
+   and the Strength bonus.
+3. **Defense.** Subtract the defender's Defense. A hit always deals at least 1.
 
-| Weapon | Damage | Accuracy | Generation weight |
+The player's Aim is DEX plus the level bonus and rings of attack. Dodge is DEX
+plus the Dodge of everything worn. A monster's DEX is both its Aim and its
+Dodge, its damage is its STR plus 0..2, and its armor is its Defense. The
+Strength bonus is -2 at STR 1-2, -1 at 3-4, 0 at 5-6, +1 at 7-8, +2 at 9-10 and
++3 at 11 or more.
+
+Weapon families each have one trait:
+
+| Weapon | Damage | Trait |
+| --- | --- | --- |
+| Dagger | 1-2 | Strikes twice |
+| Spear | 2-5 | Reaches two squares ahead |
+| Long sword | 3-6 | +1 Defense |
+| Mace | 3-5 | Ignores Defense |
+| Two-handed sword | 4-8 | Also hits every other adjacent foe; no shield |
+| Short bow | 4-7 shot, range 5 | 1-2 in melee |
+| Long bow | 5-8 shot, range 6 | 1-2 in melee |
+| Stormbringer (artifact) | 5-8 | Arcs to neighbors and can drink your life |
+| Glass Sword (artifact) | 10-14 | Can shatter |
+| Hammer of Ruin (artifact) | 6-9 | Ignores Defense and can shove |
+
+Unarmed attacks deal 1-3. Thrown arrows without a bow deal 1-2 at range 3.
+
+Body armor, helms and boots each have their own slot. Helms and boots are
+listed with Armor in the inventory and share its map icon.
+
+| Body armor | Defense | Dodge |
+| --- | --- | --- |
+| Leather armor | 1 | +2 |
+| Ring mail | 2 | +1 |
+| Scale mail | 3 | 0 |
+| Chain mail | 3 | +1 |
+| Splint mail | 4 | 0 |
+| Plate mail | 5 | -2 |
+| Dragonhide (artifact) | 4 | +1, and fireproof |
+| Titan Plate (artifact) | 7 | -2 |
+
+| Shield, helm or boots | Defense | Dodge | Other |
 | --- | --- | --- | --- |
-| Dagger | 1..4 | +2 | 25 |
-| Spear | 2..5 | +1 | 14 |
-| Short bow (melee) | 1..2 | -2 | 6 |
-| Long sword | 2..6 | 0 | 26 |
-| Long bow (melee) | 1..2 | -2 | 4 |
-| Mace | 3..7 | -1 | 25 minus heavy |
-| Two-handed sword | 4..8 | -2 | heavy |
+| Buckler | 1 | +1 | |
+| Round shield | 2 | 0 | |
+| Tower shield | 3 | -2 | |
+| Leather cap | 1 | 0 | |
+| Iron helm | 2 | -1 | |
+| Miner's helm | 1 | 0 | +1 light |
+| Horned Helm (artifact) | 2 | 0 | +2 Strength |
+| Helm of Seeing (artifact) | 1 | 0 | Sees the invisible |
+| Leather boots | 0 | +1 | |
+| Iron boots | 1 | 0 | |
+| Soft boots | 0 | 0 | Foes notice your light later |
+| Boots of Speed (artifact) | 0 | +1 | Move faster |
+| Winged Boots (artifact) | 0 | +1 | Float over traps |
 
-Explicit arrow shooting uses a separate ranged definition:
+Cursed gear cannot be removed, and a cursed artifact usually turns its special
+effect against you. Weapons, body armor, shields, helms and boots can all be
+enchanted from -3 to +3, which adds directly to damage or Defense. Generated
+enchantment is -2 at 5%, -1 at 10%, 0 at 70%, +1 at 10% and +2 at 5%, with a
+separate one-in-eight curse roll.
 
-| Bow | Damage | Accuracy | Range |
-| --- | --- | --- | --- |
-| Short bow | 4..7 | +1 | 5 |
-| Long bow | 5..8 | 0 | 6 |
+Identified gear and lights carry their numbers in their names, in lists and in
+messages: `long sword +1 (4-7 +1 def)`, `chain mail (3 def +1 dodge)`,
+`miner's helm (1 def +1 light)`, `lantern (+3 light)`. Putting on gear, a ring
+or an amulet with a special effect also says what it does, such as "Your
+footsteps become softer." or "You become immune to fire." The inventory adds a
+line under the list saying what the selected item does. In lists a small square
+in the margin marks gear in use and `!` marks a known curse.
+
+### Ammunition and supplies
 
 Choose **Throw/Shoot**, select arrows (the Ammo group precedes Potions), then
-press a cardinal direction. Equipping and switching weapons cost ordinary turns.
-Bumping a monster with a bow uses its poor 1..2/-2 melee definition. Without a
-bow, a thrown arrow uses 1..2/-2/range 3. Every accepted shot consumes an arrow
-and a turn, including misses, empty shots and blockers; arrows are not recovered.
-Production `scan_ray` stops at the first monster, wall or closed door and passes
-open doors. A miss stops on the target. Range comes from the bow, capped at
-`MAX_BOW_RANGE == MAX_LIGHT_RADIUS == 6`, independently of current light.
-Accuracy and damage use ordinary physical DEX/level/Attack-ring, STR and armor
-rules. Bow enchantment biases the fixed damage range, without adding accuracy.
-Bows use ordinary curses/enchanting/removal; arrows cannot be cursed or enchanted.
-
-The 72-outcome supply roll allocates Food 15, Arrows 5, Potions 20, Scrolls 8,
-Weapons 8, Armor 8, Wands 4, Rings 2 and Amulets 2. Arrows uniformly generate
-2..3 per bundle from the independent `AMMO_QUANTITY` purpose, leaving ordinary
-supply/equipment/placement and gameplay RNG unchanged. Short/Long Bow weights
-remain 6%/4% within Weapons; the depth-dependent heavy region is unchanged.
-These values follow the specified initial 17/3, 3..5 and 2..5/3..6 measurements;
-the iterations and census are in [the bow balance report](docs/BOW_BALANCE_2026-10-06.md).
+press a cardinal direction. Every accepted shot consumes an arrow and a turn,
+including misses, empty shots and blockers; arrows are not recovered. A shot
+stops at the first monster, wall or closed door and passes open doors.
 
 Inventory holds one stack per item type: up to 255 arrows or 63 food rations,
 potions or scrolls. A pickup fills the existing stack and leaves excess on the
-ground; a full stack refuses further pickups. New stacks say "You picked up",
-while additions say "You have" followed by the resulting quantity. Ground
-stacks can retain overflow in another ground slot. Four flash 4x4 directional arrow sprites
-animate at 60 ms per tile, restoring the playfield. Shots resolve after the UI
-frame unwinds; simulation/headless gameplay skips animation. Monster status text
-uses `status(const Monster&)` throughout, checking position, light/line of sight,
-natural/temporary invisibility and See Invisible (including cursed flicker),
-then emitting "the <name>" or "something" with normal punctuation/capitalization.
+ground; a full stack refuses further pickups. The 91-outcome supply roll
+allocates Food 15, Arrows 5, Potions 20, Scrolls 8, Weapons 8, Armor 6, Helms
+3, Boots 3, Wands 4, Rings 2, Amulets 2, Lights 10 and Shields 5.
 
-Long sword preserves the old generic sword's **2..6**, zero-accuracy baseline.
-Two-handed sword is a balance profile using the same slot, with no hand
-restrictions or additional abilities. Unarmed attacks roll **1..3**.
-`weapon_damage_roll(minimum, maximum, signed_enchant)` keeps that range fixed.
-At +k it keeps the highest of 1+k rolls; at -k it keeps the lowest. Effective enchantment caps at -5..+5 (at most six rolls). Each extra
-roll has diminishing returns, and both endpoints remain possible even at the
-cap. For the long sword, expected means at +0/+1/+2/+3 are approximately
-4.00/4.80/5.20/5.43. Neither enchantment nor curse state adds accuracy.
+### Artifacts and relics
 
-Effective STR is base STR plus strength rings minus weakness, clamped to
-1..255. Its damage modifier is -2 at STR 1-2, -1 at 3-4, 0 at 5-6, +1 at
-7-8, +2 at 9-10, and +3 at 11 or above. After a successful accuracy roll,
-player raw melee damage is `max(1, weapon roll + STR modifier)`, followed by
-monster armor absorption and the landed-hit minimum. STR does not change the
-weapon's roll distribution. Attack rings do not add damage. Monster raw damage
-remains `strength + roll(3)`, halved upward while weakened.
+Each run schedules artifacts independently on depths 5-15: each equipment or
+jewelry artifact has a 1 in 128 chance of appearing and each relic 1 in 32.
+Relics are one-use treasures that are known on sight:
 
-Armor is derived from current equipment on each hit, with no cached defense.
-Six mundane armor types share a single armor slot and icon:
+| Relic | Effect |
+| --- | --- |
+| Elixir of Life | Full HP and MP, +10 maximum HP, cures ailments |
+| Titan's Blood | +2 Strength (up to 14) and +1 Dexterity |
+| Scroll of Annihilation | Destroys every foe you see (the Lord takes 40) |
+| Scroll of Stasis | Stops every foe on the floor for 12 turns (the Lord for 4) |
+| Wand of Death | Slays one foe in a straight line, three charges |
+| Wand of Storms | Lightning hits every foe you see, three charges |
 
-| Armor | Rating | Absorption | Generation weight |
-| --- | --- | --- | --- |
-| Leather armor | 1 | 0..1 | 25 |
-| Ring mail | 2 | 1..2 | 20 |
-| Scale mail | 3 | 1..3 | 20 |
-| Chain mail | 4 | 2..4 | 15 |
-| Splint mail | 5 | 2..5 | 12 |
-| Plate mail | 6 | 3..6 | 8 |
+See [the artifact list](docs/ARTIFACTS.md).
 
-Chain mail preserves the old generic armor's rating-4 baseline. Each type's
-rating is fixed regardless of enchantment, curse, instance info, or dungeon
-depth. Protection rings add to the equipped armor's unsigned rating (or zero
-when unarmored). Cursed protection lowers the rating; the result clamps to
-0..255. The resulting rating N absorbs `floor(N/2) + roll(ceil(N/2) + 1)`.
-Thus rating 6 blocks 3..6, and rating 8 blocks 4..8. Monster armor uses the
-previous defense table values unchanged. A landed physical attack always deals
-`max(1, raw - absorption)`. Protection is never a separate flat subtraction,
-and physical armor does not affect evasion or magic.
+### The way back
 
-`armor_absorption(rating, signed_enchant)` keeps this range fixed. At +k it
-keeps the highest of 1+k rolls; at -k it keeps the lowest. Effective enchantment
-caps at -5..+5 (at most six rolls). Each extra roll has diminishing returns;
-maximum absorption remains probabilistic. For rating 6, measured means at
-+0/+1/+2/+3 are approximately 4.50/5.13/5.44/5.62. At +5 the chance of blocking
-6 is approximately 82.2%, and every value 3..6 remains possible.
-
-Live armor absorption uses the equipped armor's signed enchantment, including
-when protection rings adjust the effective rating. Unequipped armor supplies no
-enchantment. The neutral `biased_range_roll` primitive implements repeated
-rolls; `weapon_damage_roll` and `armor_absorption` are thin semantic wrappers.
-
-`Item` remains two bytes. All weapons and armor store only
-`enchant + MAX_EQUIPMENT_ENCHANT` (0..10) in the six value bits of `info`.
-Shared retrieval and modification logic keeps enchantment in -5..+5 for all
-equipment types. The curse and identification bits remain independent.
-`weapon_definition` and `armor_definition` look up inherent damage, accuracy,
-and armor rating using
-`Item::type`, making those lookups the single source of inherent equipment
-stats. Never derive capability from `info`. Definitions take the type directly,
-with no instance rating API. Use `equipment_enchant`, `set_equipment_enchant`,
-and `make_equipment` for instance state rather than treating `item_value` as a
-combat scalar. The absorption helper still supports ratings 0..255 for monsters
-and effective ratings adjusted by rings.
-
-Both generated weapons and armor use the same enchantment distribution:
--2 at 5%, -1 at 10%, 0 at 70%, +1 at 10%, and +2 at 5%. A separate 1-in-8
-roll decides curse state, allowing curses at any enchantment and removable
-negative non-cursed equipment. Dungeon depth does not scale enchantment or
-inherent equipment capability. After choosing the original weapon or armor
-loot category (each 8/72), generation independently selects a subtype with the
-weights above, totaling 100 per category. Other loot category probabilities
-stay unchanged, and there is no depth gating. A separate seeded equipment
-stream avoids bias from terrain and encounter retry loops; an output mixer
-reduces correlations between successive draws from the small RNG. Neither
-requires extra saved state.
-Enchant scrolls increase equipment enchantment up to +5, preserving inherent
-rating/range, identification, and curse state. Cursed gear can have positive,
-zero, or negative enchantment and cannot be dropped, exchanged, or replaced
-while equipped. Remove Curse clears the curse while preserving enchantment and
-armor rating. Identified item text displays signed enchantment after the type's
-name, with an independent curse prefix; ordinary labels do not expose a numeric
-armor rating. For example, labels include `dagger`, `long sword +2`,
-`cursed mace -1`, `plate mail`, and `cursed chain mail +1`. All subtypes appear
-under Weapons or Armor in inventory. No encumbrance or speed penalties are
-introduced.
-
-Equipment type defines capability; enchantment defines reliability within
-that capability. A dagger +5 still rolls only 1..4, while long sword +0 can
-roll up to 6. Leather armor +5 still blocks only 0..1, while chain mail -3
-blocks only 2..4 and plate mail +0 blocks 3..6. Enchant scrolls never change
-weapon accuracy, damage limits, or armor rating, and Remove Curse preserves
-type and enchantment.
-
-`is_weapon`, `is_armor`, and `is_equipment` govern inventory grouping, equipping,
-repeat actions, enchantment, formatting, and shared equipment icons. Adding
-equipment types should extend those predicates, definitions, generation choices,
-and name lookup rather than duplicating generic mechanics. Keep each item
-group contiguous in `ItemType` so its predicate remains a simple range test.
-
-Mimics store one of five `MimicAppearance` categories: scroll, potion, amulet,
-ring, or wand. Explicit appearance bits are separate from aggression and fear.
-Rendering maps categories to shared sprite frame indices through `mimic_icon`;
-`item_icon` also maps ordinary item categories to shared sprite frames. Neither the stored mimic
-appearance nor the icon table depends on `ItemType` numeric ordering or roster
-size. Monster, item, player, stair, door, arrow, and effect artwork uses flash
-sprites rendered through the AVM sprite methods. Map icons are 4x4 pixels, and
-`Monster` remains eight bytes.
-
-Magic bypasses physical armor, protection, and DEX. MR saves when
-`roll(resistance + power + 1) < resistance`; each input caps at 127 to keep
-the range safe. A save halves damage rounded upward; failure takes full damage.
-Dragon breath uses power 12. Wand fire/ice use power 8, and cursed striking and
-digging use power 12. Monster wand damage remains direct with no new monster
-MR field. `player_take_fire_damage` first handles fire rings: positive immunity
-prevents damage completely; cursed immunity doubles damage with saturation at
-255, then applies the normal MR save. Dragon breath and fire-wand splash use
-this same entry point. Starvation, potion harming, torment, life drain, and
-status effects retain their special behavior.
-
-The small integer helpers in `src/combat_math.hpp` depend only on the seeded
-RNG and can be reused by a native balance harness. These mechanics establish a
-measurable balance profile; the bow report records remaining concerns. For identical raw damage
-7, rating 8 flat armor previously dealt 1 HP; randomized armor now averages
-about 1.6 HP per landed hit.
+With the Amulet, each floor holds 8 monsters from its own table, with at least
+8 STR and 18 HP each. The game announces each stretch: the Lord's guard, war
+drums, the rising dead, a pack, spiders, a rabble and finally a dragon at the
+exit. The beasts that can be companions hunt the Amulet's bearer.
 
 ### Controls
 
@@ -385,6 +314,7 @@ about 1.6 HP per landed hit.
 | Dungeon | Move onto an item | Prompt to pick up each item on the tile, topmost first |
 | Dungeon | Move onto stairs | Prompt to take the stairs |
 | Dungeon | A | Repeat the last spell, wand, shot, throw or equipment action |
+| Item selection (Use Item) | A on gear in use | Put it away or take it off |
 | Pickup or stairs prompt | A/B | Confirm or cancel the action |
 | Dungeon | B | Open the action menu |
 | Action menu | Left/Right | Switch between the **Actions** and **Game** pages |
@@ -414,6 +344,8 @@ selected entry.
 A repeats a spell, wand or shot by asking for its direction or
 target again; spells and wands that need neither take effect at once. Cursed
 and unreliable wands are never repeated. With nothing to repeat, A waits a turn.
+Repeating never removes a weapon or worn gear. At startup the game waits for A
+to be released, so the press that launched it is not read as input.
 
 Saving exits to the title screen. Continuing consumes the save so a death
 cannot be undone by reloading it. Every finished run, including an abandoned
@@ -487,25 +419,16 @@ cmake --build build/native --config RelWithDebInfo
 ctest --test-dir build/native -C RelWithDebInfo --output-on-failure
 ```
 
-The native suite includes deterministic range/overflow checks, signed weapon and
-armor enchantment sampling with 100,000 samples per distribution, diminishing
-returns and symmetry, paired-seed melee/ring/MR/fire checks, equipment encoding,
-all thirteen weapon/armor definitions, bounded rolls at every enchantment,
+The native suite includes deterministic range/overflow checks, hit chance,
+Strength and Defense arithmetic, weapon traits, helms, boots and relics,
+paired-seed melee/ring/MR/fire checks, equipment encoding, bounded rolls,
 scroll/curse and pickup/drop checks, generic predicates and grouping, strength
 potion caps, generation distributions and curse independence across 4,096 seeds
 and all depths, subtype weighting and subtype/enchantment independence, all
 equipment names and shared icons, mimic appearance/flag checks and rendering
 comparisons, and save/layout tests.
 Assertions use integer totals with tolerances; decimal means are diagnostic
-output only. To inspect sword and armor distributions and compare randomized
-damage against flat armor:
-
-```sh
-ctest --test-dir build/native -C RelWithDebInfo -V -R combat_distributions
-```
-
-The native executable also accepts `--combat-distributions` for this report;
-the existing `--armor-distributions` mode remains available for armor alone.
+output only.
 
 Shared visibility branches are generated by `tools/generate_ray_sight.py` into
 `src/ray_sight_generated.hpp`. The header is checked in; the native suite checks
@@ -517,9 +440,9 @@ Light circles use a half-tile radius bias: radius one covers all eight adjacent
 tiles, and larger radii have wider edges at their cardinal extremes. Radius zero
 still shows only the player's tile; walls and closed doors still block rays.
 
-The AVM build uses an 888-byte saved layout and two-byte items, eight-byte
+The AVM build uses an 890-byte saved layout and two-byte items, eight-byte
 monsters, and four-byte ground items. The production and benchmark builds have a
-complete 232-byte maximum stack bound and zero analysis gaps within the 256-byte
+complete 234-byte maximum stack bound and zero analysis gaps within the 256-byte
 VM stack. Future changes must continue checking the linker report. The dungeon
 view takes no static RAM for its working buffers: it borrows the screen buffer's
 top-right corner, which is cleared before the stats are drawn there. Explored
@@ -532,5 +455,5 @@ Chain Lightning, Slumber and Blood Bolt append IDs 11–15; the original eleven
 retain their costs and mechanics. Four companion summons append IDs 16–19.
 Blood Bolt explicitly costs 3 MP and 3 current
 HP and can kill its caster. The [spell guide](docs/SPELLS.md) contains all exact
-effects, study durations and generation weights. Save version 34 rejects older
-raw layouts; the saved Game is 888 bytes.
+effects, study durations and generation weights. Save version 35 rejects older
+raw layouts; the saved Game is 890 bytes.

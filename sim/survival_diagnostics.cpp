@@ -29,7 +29,7 @@ void Collector::milestone(const std::string& name) {
     auto& g=rogue::game; auto s=supplies();
     RunMetrics::Milestone m; m.name=name; m.actions=data.actions; m.turns=data.turns;
     m.floor=g.floor+1; m.hp=g.hp; m.max_hp=rogue::player_max_hp(); m.level=g.level;
-    m.armor=rogue::player_armor_rating(); m.weapon=worn(g.weapon_slot); m.enchant=enchant(g.weapon_slot);
+    m.armor=rogue::player_defense(); m.weapon=worn(g.weapon_slot); m.enchant=enchant(g.weapon_slot);
     m.offhand=worn(g.offhand_slot); m.food=s.food; m.healing=s.healing; m.escape=s.escape;
     data.milestones.push_back(m);
 }
@@ -70,8 +70,8 @@ void Collector::encounter_event(EventKind k,uint8_t index,uint8_t type,uint16_t 
             RunMetrics::Encounter e; auto& g=rogue::game; auto s=supplies();
             e.id=unsigned(data.encounters.size()+1); e.floor=g.floor; e.visit=unsigned(data.floors.size());
             e.start=e.end=data.turns; e.actions=data.actions ? data.actions-1 : 0; e.hp=g.hp; e.max_hp=rogue::player_max_hp();
-            e.level=g.level; e.armor=rogue::player_armor_rating(); e.weapon=worn(g.weapon_slot);
-            e.armor_enchant=rogue::player_armor_enchant();
+            e.level=g.level; e.armor=rogue::player_defense(); e.weapon=worn(g.weapon_slot);
+            e.armor_enchant=enchant(rogue::game.armor_slot);
             e.weapon_enchant=enchant(g.weapon_slot); e.offhand=worn(g.offhand_slot); e.light=rogue::player_light_radius();
             e.food=s.food; e.healing_reserve=s.healing; e.escape_reserve=s.escape; e.ascent=g.has_amulet;
             e.visible=rogue::can_see(g.monsters[index].pos) && rogue::player_can_see_monster(index);
@@ -94,7 +94,7 @@ void Collector::encounter_event(EventKind k,uint8_t index,uint8_t type,uint16_t 
             e.phantom_visible=rogue::can_see(rogue::game.monsters[index].pos) && rogue::player_can_see_monster(index);
             auto& g=rogue::game; auto s=supplies();
             e.phantom_weapon=worn(g.weapon_slot); e.phantom_offhand=worn(g.offhand_slot); e.phantom_light=rogue::player_light_radius();
-            e.phantom_level=g.level; e.phantom_armor=rogue::player_armor_rating(); e.phantom_armor_enchant=rogue::player_armor_enchant();
+            e.phantom_level=g.level; e.phantom_armor=rogue::player_defense(); e.phantom_armor_enchant=enchant(rogue::game.armor_slot);
             e.phantom_healing_reserve=s.healing; e.phantom_escape_reserve=s.escape; e.phantom_food=s.food;
             e.phantom_damage_before=e.damage; e.phantom_healing_before=e.healing; e.phantom_escape_before=e.escape;
         }

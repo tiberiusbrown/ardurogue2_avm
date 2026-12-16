@@ -29,6 +29,39 @@ static const uint8_t PROGMEM floor_monsters[FLOORS][12] = {
     {INCUBUS, INCUBUS, ANGEL, ANGEL, ANGEL, ANGEL, INCUBUS, INCUBUS, ANGEL, ANGEL, ANGEL, ANGEL}
 };
 
+// The way up has its own hunters, grouped into stretches that announce
+// themselves. Every monster on it is enraged (ASCENT_MIN_STRENGTH/HEALTH).
+static const uint8_t PROGMEM ascent_monsters[FLOORS - 1][12] = {
+    // 0: the rabble, and the dragon at the gate
+    {BAT, BAT, BAT, SNAKE, SNAKE, SNAKE, GOBLIN, GOBLIN, GOBLIN, BAT, SNAKE, GOBLIN},
+    // 1-3: the rabble
+    {SNAKE, SNAKE, SNAKE, RATTLESNAKE, RATTLESNAKE, RATTLESNAKE, BAT, BAT, BAT, SNAKE, SNAKE, RATTLESNAKE},
+    {GOBLIN, GOBLIN, GOBLIN, GOBLIN, GOBLIN, ORC, ORC, BAT, BAT, BAT, GOBLIN, ORC},
+    {GOBLIN, GOBLIN, GOBLIN, GOBLIN, GOBLIN, ORC, ORC, BAT, BAT, BAT, GOBLIN, ORC},
+    // 4-6: the brood
+    {SPIDER, SPIDER, SPIDER, SPIDER, TARANTULA, RATTLESNAKE, RATTLESNAKE, SPIDER, SPIDER, SPIDER, SPIDER, TARANTULA},
+    {SPIDER, SPIDER, SPIDER, TARANTULA, TARANTULA, RATTLESNAKE, SPIDER, SPIDER, SPIDER, TARANTULA, SPIDER, RATTLESNAKE},
+    {SPIDER, SPIDER, SPIDER, TARANTULA, TARANTULA, RATTLESNAKE, SPIDER, SPIDER, SPIDER, TARANTULA, SPIDER, RATTLESNAKE},
+    // 7-8: the pack
+    {HOUND, HOUND, HOUND, HOUND, HOUND, GRIFFIN, HOUND, HOUND, HOUND, HOUND, HOUND, GRIFFIN},
+    {HOUND, HOUND, HOUND, HOUND, GRIFFIN, GRIFFIN, HOUND, HOUND, HOUND, HOUND, GRIFFIN, GRIFFIN},
+    // 9-10: the restless dead
+    {ZOMBIE, ZOMBIE, ZOMBIE, ZOMBIE, PHANTOM, WISP, ZOMBIE, ZOMBIE, ZOMBIE, ZOMBIE, PHANTOM, WISP},
+    {ZOMBIE, ZOMBIE, ZOMBIE, PHANTOM, PHANTOM, WISP, ZOMBIE, ZOMBIE, ZOMBIE, PHANTOM, WISP, WISP},
+    // 11-12: the war host
+    {HOBGOBLIN, HOBGOBLIN, HOBGOBLIN, ORC, ORC, ORC, TROLL, HOBGOBLIN, HOBGOBLIN, ORC, ORC, TROLL},
+    {HOBGOBLIN, HOBGOBLIN, HOBGOBLIN, ORC, ORC, TROLL, TROLL, HOBGOBLIN, HOBGOBLIN, ORC, ORC, GRIFFIN},
+    // 13-14: the Lord's guard
+    {GOLEM, GOLEM, GOLEM, INCUBUS, INCUBUS, ANGEL, GOLEM, GOLEM, GOLEM, INCUBUS, INCUBUS, ANGEL},
+    {GOLEM, GOLEM, INCUBUS, INCUBUS, ANGEL, ANGEL, GOLEM, GOLEM, INCUBUS, INCUBUS, ANGEL, GOLEM}
+};
+
+static uint8_t table_monster(uint8_t floor, uint8_t index)
+{
+    return game.has_amulet && floor < FLOORS - 1 ? ascent_monsters[floor][index]
+                                                : floor_monsters[floor][index];
+}
+
 static uint8_t floor_roll(uint16_t& seed, uint8_t limit)
 {
     return static_cast<uint8_t>(next_random(seed) % limit);
@@ -62,6 +95,18 @@ static uint8_t floor_armor_type(uint16_t& seed)
     return chance < 25 ? LEATHER_ARMOR : chance < 45 ? RING_MAIL :
         chance < 65 ? SCALE_MAIL : chance < 80 ? CHAIN_MAIL :
         chance < 100 - plate ? SPLINT_MAIL : PLATE_MAIL;
+}
+
+static uint8_t floor_helm_type(uint16_t& seed)
+{
+    uint8_t chance = floor_equipment_roll(seed, 100);
+    return chance < 45 ? LEATHER_CAP : chance < 80 ? IRON_HELM : MINERS_HELM;
+}
+
+static uint8_t floor_boots_type(uint16_t& seed)
+{
+    uint8_t chance = floor_equipment_roll(seed, 100);
+    return chance < 45 ? LEATHER_BOOTS : chance < 80 ? IRON_BOOTS : SOFT_BOOTS;
 }
 
 static uint8_t floor_ring_type(uint16_t& seed)
@@ -238,7 +283,8 @@ __attribute__((noinline)) void populate_monsters(uint16_t seed)
 {
     uint16_t placement_seed = seed;
     uint8_t count = BALANCE_VALUE("monsters", HOSTILE_MONSTERS);
-    if(game.floor == 4) count = BALANCE_VALUE("phantom-count", count);
+    if(game.has_amulet) count = BALANCE_VALUE("ascent-monsters", ASCENT_MONSTERS);
+    else if(game.floor == 4) count = BALANCE_VALUE("phantom-count", count);
     uint8_t dog_slot = scheduled_dog_slot(count);
     for(uint8_t i = 0; i < count; ++i) {
         uint8_t type = 0;
@@ -248,9 +294,11 @@ __attribute__((noinline)) void populate_monsters(uint16_t seed)
             // Encounter table retries retain the original depth distribution.
             // Every row has a nonzero entry; bound even this retry loop.
             for(uint8_t tries = 0; tries < 32 && !type; ++tries)
-                type = floor_monsters[game.floor][floor_roll(seed, 12)];
-            if(!type) type = floor_monsters[game.floor][0];
+                type = table_monster(game.floor, floor_roll(seed, 12));
+            if(!type) type = table_monster(game.floor, 0);
         }
+        // The last guardian between the amulet and daylight.
+        if(game.has_amulet && !game.floor && i == count - 1) type = DRAGON;
         uint8_t appearance = type == MIMIC ? floor_roll(seed, MIMIC_APPEARANCE_COUNT) : 0;
         // Applied after every ordinary draw, so placement and other slots are unchanged.
         if(i == dog_slot && type != LORD) type = DOG;
@@ -258,7 +306,7 @@ __attribute__((noinline)) void populate_monsters(uint16_t seed)
         Position pos = type == LORD ? game.down : select_tile(placement,
             i % 4 < 2 ? OPEN : i % 4 == 2 ? JUNCTION : 0, true);
         if(pos.x == NONE) continue;
-        game.monsters[i] = {pos, type, monster_health(type), 0, {0, 0}, 0};
+        game.monsters[i] = {pos, type, monster_max_health(type), 0, {0, 0}, 0};
         if(type == MIMIC) set_mimic_appearance(game.monsters[i], static_cast<MimicAppearance>(appearance));
     }
 }
@@ -266,10 +314,10 @@ __attribute__((noinline)) void populate_monsters(uint16_t seed)
 uint8_t encounter_type(uint8_t floor, uint16_t& seed)
 {
     for(uint8_t n = 0; n < 32; ++n) {
-        uint8_t type = floor_monsters[floor][floor_roll(seed, 12)];
+        uint8_t type = table_monster(floor, floor_roll(seed, 12));
         if(type) return type;
     }
-    return floor_monsters[floor][0];
+    return table_monster(floor, 0);
 }
 
 Item useful_item(uint16_t& seed)
@@ -286,7 +334,9 @@ uint8_t artifact_type(uint8_t index)
 {
     static const uint8_t PROGMEM types[ARTIFACT_COUNT] = {
         STORMBRINGER, GLASS_SWORD, HAMMER_OF_RUIN, DRAGONHIDE, TITAN_PLATE,
-        RING_INVISIBILITY, RING_REPRISAL, RING_HUNT, AMULET_PHOENIX_HEART, AMULET_HEART_OF_GIANT
+        RING_INVISIBILITY, RING_REPRISAL, RING_HUNT, AMULET_PHOENIX_HEART, AMULET_HEART_OF_GIANT,
+        HORNED_HELM, SEEING_HELM, SPEED_BOOTS, WINGED_BOOTS,
+        ELIXIR_OF_LIFE, TITANS_BLOOD, SCROLL_ANNIHILATION, SCROLL_STASIS, WAND_DEATH, WAND_STORMS
     };
     return index < ARTIFACT_COUNT ? types[index] : static_cast<uint8_t>(NO_ITEM);
 }
@@ -301,6 +351,7 @@ static uint16_t artifact_seed(uint16_t run_seed, uint8_t type)
     case TITAN_PLATE: legacy = 30; break; case RING_INVISIBILITY: legacy = 39; break;
     case RING_REPRISAL: legacy = 40; break; case RING_HUNT: legacy = 41; break;
     case AMULET_PHOENIX_HEART: legacy = 50; break; case AMULET_HEART_OF_GIANT: legacy = 51; break;
+    default: legacy = static_cast<uint8_t>(60 + type - HELM_FIRST); break;
     }
     uint32_t value = static_cast<uint32_t>(run_seed) + legacy * 0x9e3779b9u + ARTIFACTS;
     value = (value ^ (value >> 16)) * 0x7feb352du;
@@ -312,7 +363,8 @@ uint8_t artifact_floor(uint16_t run_seed, uint8_t type)
 {
     if(!is_artifact(type)) return NONE;
     uint16_t seed = artifact_seed(run_seed, type);
-    if(floor_roll(seed, ARTIFACT_SELECTION_DENOMINATOR)) return NONE;
+    if(floor_roll(seed, is_relic(type) ? RELIC_SELECTION_DENOMINATOR : ARTIFACT_SELECTION_DENOMINATOR))
+        return NONE;
     return static_cast<uint8_t>(ARTIFACT_FIRST_FLOOR +
         floor_roll(seed, ARTIFACT_LAST_FLOOR - ARTIFACT_FIRST_FLOOR + 1));
 }
@@ -323,6 +375,8 @@ static Item artifact_item(uint8_t type)
     // Separate equipment outputs from the two scheduling draws.
     next_random(seed);
     next_random(seed);
+    if(is_relic(type))
+        return {type, static_cast<uint8_t>(ITEM_IDENTIFIED | (is_relic_wand(type) ? RELIC_WAND_CHARGES : 1))};
     if(is_equipment(type)) {
         uint8_t chance = floor_equipment_roll(seed, 100);
         Item item = make_equipment(type, chance < 5 ? -2 : chance < 15 ? -1 :
@@ -367,17 +421,19 @@ __attribute__((noinline)) void populate_ordinary_items(uint16_t seed, uint16_t e
     if(game.has_amulet) return;
     uint16_t placement_seed = seed;
     for(uint8_t i = 0; i < ground_item_capacity(); ++i) {
-        uint8_t chance = floor_roll(seed, 87);
+        uint8_t chance = floor_roll(seed, 91);
         uint8_t type = chance < FOOD_WEIGHT ? FOOD : chance < 20 ? ARROWS : chance < 40
             ? floor_potion_type(seed) :
               chance < 48 ? floor_scroll_type(seed) :
               chance < 56 ? floor_weapon_type(equipment_seed) :
-              chance < 64 ? floor_armor_type(equipment_seed) :
-              chance < 68 ? floor_wand_type(seed) :
-              chance < 70
+              chance < 62 ? floor_armor_type(equipment_seed) :
+              chance < 65 ? floor_helm_type(equipment_seed) :
+              chance < 68 ? floor_boots_type(equipment_seed) :
+              chance < 72 ? floor_wand_type(seed) :
+              chance < 74
                 ? floor_ring_type(seed)
-                : chance < 72 ? floor_amulet_type(seed) :
-                  chance < 82 ? floor_light_type(seed) : floor_shield_type(equipment_seed);
+                : chance < 76 ? floor_amulet_type(seed) :
+                  chance < 86 ? floor_light_type(seed) : floor_shield_type(equipment_seed);
         uint8_t equipment = BALANCE_VALUE("early-equipment-percent", 0);
         if(equipment && game.floor < 4) {
             uint16_t bonus_seed = static_cast<uint16_t>(placement_seed ^ ((i + 1u) * 0x713bu));

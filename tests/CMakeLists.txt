@@ -20,6 +20,7 @@ add_executable(game_native
     bow_checks.cpp
     feature_checks.cpp
     artifact_checks.cpp
+    gear_checks.cpp
     bench_checks.cpp
     generation_checks.cpp
     ../bench/bench.cpp
@@ -46,6 +47,7 @@ add_test(NAME player_recovery COMMAND game_native --recovery)
 add_test(NAME new_consumables COMMAND game_native --consumables)
 add_test(NAME lighting_offhand COMMAND game_native --lighting)
 add_test(NAME artifacts COMMAND game_native --artifacts)
+add_test(NAME gear COMMAND game_native --gear)
 add_test(NAME map_features COMMAND game_native --map-features)
 add_test(NAME floor_generation_bulk COMMAND game_native --floor-bulk 128)
 
@@ -99,7 +101,6 @@ target_include_directories(render_native PRIVATE shim ../src)
 add_test(NAME render_native COMMAND render_native)
 
 # Optional seeded balance diagnostic using the same production RNG/helpers.
-add_test(NAME combat_distributions COMMAND game_native --combat-distributions)
 
 find_package(Python3 QUIET COMPONENTS Interpreter)
 if(Python3_Interpreter_FOUND)

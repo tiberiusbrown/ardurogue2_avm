@@ -16,7 +16,7 @@ static void arena() {
     game={}; session={NONE,DEATH,false};
     game.player={20,15}; game.up={2,2}; game.down={25,15}; game.hp=game.max_hp=200;
     game.level=30; game.hunger=255; game.speed=1; game.mana=16; game.run_seed=game.random_state=71;
-    game.weapon_slot=game.armor_slot=game.amulet_slot=game.offhand_slot=NONE; game.ring_slots[0]=game.ring_slots[1]=NONE;
+    game.weapon_slot=game.armor_slot=game.amulet_slot=game.offhand_slot=game.helm_slot=game.boots_slot=NONE; game.ring_slots[0]=game.ring_slots[1]=NONE;
     game.inventory[18]={GLOWING_ORB,0}; game.offhand_slot=18;
     game.inventory[19]={AMULET_BRILLIANCE,1}; game.amulet_slot=19;
 }

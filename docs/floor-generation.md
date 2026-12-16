@@ -85,6 +85,17 @@ temporarily reused while generation pauses input, adding no permanent RAM.
    monster types/disguises and item type/info. Gameplay `random_state` is untouched;
    scratch is cleared even on ascent.
 
+## Caves
+
+Depths 3-15 can be a natural cavern in place of rooms and corridors: a quarter
+of floors on the way down and half on the way back, chosen from the run seed,
+depth and direction. `generate_cave` fills the map inside its two-cell rock
+border with about 44% rock, applies four smoothing passes (a cell becomes rock
+when most of its 3x3 block was rock), then keeps one connected cavern of at
+least 500 tiles and fills every other pocket. A fill that leaves no cavern that
+large is retried with less rock. Caves have no doors. Smoothing reuses
+`game.explored` as its scratch copy.
+
 Measured production resources, using the installed AVM SDK:
 
 | Metric | Before | After | Change |

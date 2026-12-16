@@ -7,6 +7,7 @@
 #include <initializer_list>
 #include <cstdlib>
 #include <cstring>
+#include <algorithm>
 #include <string>
 #include <vector>
 
@@ -236,12 +237,12 @@ static void check_item_status()
     Item sword = make_equipment(LONG_SWORD, 2);
     check_status_item(sword, '?', "the long sword?");
     sword.info |= ITEM_IDENTIFIED;
-    check_status_item(sword, '?', "the long sword +2?");
+    check_status_item(sword, '?', "the long sword +2 (5-8 +1 def)?");
     set_equipment_enchant(sword, -1);
-    check_status_item(sword, '.', "a long sword -1.");
+    check_status_item(sword, '.', "a long sword -1 (2-5 +1 def).");
     Item armor = make_equipment(CHAIN_MAIL, 2);
     armor.info |= ITEM_IDENTIFIED;
-    check_status_item(armor, '?', "the chain mail +2?");
+    check_status_item(armor, '?', "the chain mail +2 (5 def +1 dodge)?");
     check_status_item({YENDOR_AMULET, 1}, '?', "the amulet?");
     other_known[RING_SEE_INVISIBLE] = false;
     check_status_item({RING_SEE_INVISIBLE, 1}, '?', "the diamond ring?");
@@ -320,6 +321,30 @@ static void check_drawn_item(rogue::Item item)
     }
 }
 
+// The numbers identified gear shows, written out by hand: damage for weapons,
+// Defense and Dodge for armor.
+static std::string shown_numbers(uint8_t type, int enchant)
+{
+    struct Damage { uint8_t type; int low, high; };
+    const Damage damage[] = {{rogue::DAGGER, 1, 2}, {rogue::SPEAR, 2, 5}, {rogue::LONG_SWORD, 3, 6},
+        {rogue::MACE, 3, 5}, {rogue::TWO_HANDED_SWORD, 4, 8}, {rogue::STORMBRINGER, 5, 8},
+        {rogue::GLASS_SWORD, 10, 14}, {rogue::HAMMER_OF_RUIN, 6, 9}};
+    struct Gear { uint8_t type; int defense; const char* dodge; };
+    const Gear gear[] = {{rogue::LEATHER_ARMOR, 1, " +2 dodge"}, {rogue::RING_MAIL, 2, " +1 dodge"},
+        {rogue::SCALE_MAIL, 3, ""}, {rogue::CHAIN_MAIL, 3, " +1 dodge"}, {rogue::SPLINT_MAIL, 4, ""},
+        {rogue::PLATE_MAIL, 5, " -2 dodge"}, {rogue::DRAGONHIDE, 4, " +1 dodge"},
+        {rogue::TITAN_PLATE, 7, " -2 dodge"}};
+    for(const Damage& d : damage)
+        if(d.type == type)
+            return "(" + std::to_string(std::max(d.low + enchant, 1)) + "-" +
+                std::to_string(std::max(d.high + enchant, 1)) +
+                (type == rogue::LONG_SWORD ? " +1 def)" : ")");
+    for(const Gear& g : gear)
+        if(g.type == type)
+            return "(" + std::to_string(g.defense + enchant) + " def" + g.dodge + ")";
+    std::exit(1);
+}
+
 static void check_equipment_roster_text()
 {
     using namespace rogue;
@@ -330,7 +355,7 @@ static void check_equipment_roster_text()
         "leather armor", "ring mail", "scale mail", "chain mail", "splint mail", "plate mail",
         "Stormbringer", "Glass Sword", "Hammer of Ruin", "Dragonhide", "Titan Plate"};
     for(unsigned i = 0; i < sizeof types; ++i) {
-        for(int8_t enchant = -5; enchant <= 5; ++enchant) {
+        for(int8_t enchant = -3; enchant <= 3; ++enchant) {
             for(unsigned cursed = 0; cursed < 2; ++cursed) {
                 Item item = make_equipment(types[i], enchant);
                 if(cursed) item.info |= ITEM_CURSED;
@@ -339,23 +364,21 @@ static void check_equipment_roster_text()
                 if(std::strcmp(label, names[i])) std::exit(1);
                 check_drawn_item(item);
                 item.info |= ITEM_IDENTIFIED;
-                std::string name = cursed ? "cursed " : "";
-                name += names[i];
-                if(enchant) std::snprintf(expected, sizeof expected, "%s %+d", name.c_str(), int(enchant));
-                else std::snprintf(expected, sizeof expected, "%s", name.c_str());
+                std::string name = names[i];
+                if(enchant) name += (enchant > 0 ? " +" : " ") + std::to_string(int(enchant));
+                name += " " + shown_numbers(types[i], enchant);
+                // List rows leave the curse to the "!" mark; messages say it.
                 format_item(item, label);
-                if(std::strcmp(label, expected)) {
-                    std::fprintf(stderr, "equipment label: %s != %s\n", label, expected);
+                if(name != label) {
+                    std::fprintf(stderr, "equipment label: %s != %s\n", label, name.c_str());
                     std::exit(1);
                 }
                 check_drawn_item(item);
+                std::snprintf(expected, sizeof expected, "%s%s", cursed ? "cursed " : "", name.c_str());
                 std::string message = is_weapon(types[i]) ? "a " : "";
-                message += expected;
-                message += '.';
+                message += std::string(cursed ? "cursed " : "") + name + '.';
                 check_status_item(item, '.', message.c_str());
-                message = "the ";
-                message += expected;
-                message += '?';
+                message = std::string("the ") + (cursed ? "cursed " : "") + name + '?';
                 check_status_item(item, '?', message.c_str());
             }
         }
@@ -367,15 +390,15 @@ static void check_cursed_equipment()
     using namespace rogue;
     const uint8_t types[] = {LONG_SWORD, CHAIN_MAIL, RING_SEE_INVISIBLE, AMULET_SPEED};
     const char* labels[] = {
-        "cursed long sword +3", "cursed chain mail +3",
-        "cursed ring of see invisible", "cursed amulet of speed"
+        "long sword +3 (6-9 +1 def)", "chain mail +3 (6 def +1 dodge)",
+        "ring of see invisible", "amulet of speed"
     };
     const char* messages[] = {
-        "a cursed long sword +3.", "cursed chain mail +3.",
+        "a cursed long sword +3 (6-9 +1 def).", "cursed chain mail +3 (6 def +1 dodge).",
         "a cursed ring of see invisible.", "a cursed amulet of speed."
     };
     const char* prompts[] = {
-        "the cursed long sword +3?", "the cursed chain mail +3?",
+        "the cursed long sword +3 (6-9 +1 def)?", "the cursed chain mail +3 (6 def +1 dodge)?",
         "the cursed ring of see invisible?", "the cursed amulet of speed?"
     };
     for(unsigned i = 0; i < 4; ++i) {
@@ -408,23 +431,24 @@ static void check_cursed_equipment()
     // A curse prefix still belongs to the item when its value is zero.
     Item sword = make_equipment(LONG_SWORD, 0);
     sword.info |= ITEM_IDENTIFIED | ITEM_CURSED;
-    check_status_item(sword, '.', "a cursed long sword.");
+    check_status_item(sword, '.', "a cursed long sword (3-6 +1 def).");
     Item armor = make_equipment(CHAIN_MAIL, 0);
     armor.info |= ITEM_IDENTIFIED | ITEM_CURSED;
-    check_status_item(armor, '?', "the cursed chain mail?");
+    check_status_item(armor, '?', "the cursed chain mail (3 def +1 dodge)?");
     for(uint8_t type : {LONG_SWORD, CHAIN_MAIL}) {
-        for(int8_t enchant : {-5, -2, 0, 2, 5}) {
+        for(int8_t enchant : {-3, -2, 0, 2, 3}) {
             Item item = make_equipment(type, enchant);
             item.info |= ITEM_IDENTIFIED | ITEM_CURSED;
             char label[ITEM_TEXT_CAPACITY];
             char expected[ITEM_TEXT_CAPACITY];
-            const char* name = is_weapon(type) ? "cursed long sword" : "cursed chain mail";
-            if(enchant) std::snprintf(expected, sizeof expected, "%s %+d", name, int(enchant));
-            else std::snprintf(expected, sizeof expected, "%s", name);
+            std::string name = is_weapon(type) ? "long sword" : "chain mail";
+            if(enchant) name += (enchant > 0 ? " +" : " ") + std::to_string(int(enchant));
+            name += " " + shown_numbers(type, enchant);
+            std::snprintf(expected, sizeof expected, "%s", name.c_str());
             format_item(item, label);
             if(std::strcmp(label, expected)) std::exit(1);
             check_drawn_item(item);
-            std::string message = is_weapon(type) ? "a " : "";
+            std::string message = is_weapon(type) ? "a cursed " : "cursed ";
             message += expected;
             message += '.';
             check_status_item(item, '.', message.c_str());
@@ -447,7 +471,7 @@ static void check_artifact_jewelry()
             other_known[item.type] = true; item.info |= ITEM_IDENTIFIED;
             std::string expected = cursed ? "cursed " : ""; expected += names[i];
             format_item(item, text);
-            if(text != expected) std::exit(1);
+            if(std::strcmp(text, names[i])) std::exit(1);
             check_drawn_item(item);
             std::string message = "a " + expected + ".";
             check_status_item(item, '.', message.c_str());
@@ -547,19 +571,42 @@ int main()
     for(uint8_t type = CANDLE; type <= GLOWING_ORB; ++type) {
         Item light{type, light_initial_fuel(type)};
         format_item(light, text);
-        const char* labels[] = {"candle ~ 250 t", "torch ~ 350 t", "lantern ~ 900 t", "glowing orb"};
+        const char* labels[] = {"candle (+1 light) ~ 250 t", "torch (+2 light) ~ 350 t",
+            "lantern (+3 light) ~ 900 t", "glowing orb (+2 light)"};
         if(std::strcmp(text, labels[type-CANDLE])) {
             std::fprintf(stderr,"light estimate formatting: %s\n",text); return 1;
         }
         check_drawn_item(light);
     }
-    Item shield = make_equipment(TOWER_SHIELD, -5);
+    Item shield = make_equipment(TOWER_SHIELD, -3);
     shield.info |= ITEM_IDENTIFIED | ITEM_CURSED;
     format_item(shield, text);
-    if(std::strcmp(text,"cursed tower shield -5")) {
+    if(std::strcmp(text,"tower shield -3 (0 def -2 dodge)")) {
         std::fprintf(stderr,"shield formatting: %s\n",text); return 1;
     }
     check_drawn_item(shield);
+    // Helms and boots name whatever they change; soft boots change no number.
+    const struct { uint8_t type; bool cursed; const char* label; int8_t enchant = 0; } worn[] = {
+        {LEATHER_CAP, false, "leather cap (1 def)"}, {IRON_HELM, false, "iron helm (2 def -1 dodge)"},
+        {MINERS_HELM, false, "miner's helm (1 def +1 light)"}, {HORNED_HELM, false, "Horned Helm (2 def +2 str)"},
+        {HORNED_HELM, true, "Horned Helm (2 def -2 str)"}, {SEEING_HELM, false, "Helm of Seeing (1 def)"},
+        {SEEING_HELM, true, "Helm of Seeing (1 def -1 light)"}, {LEATHER_BOOTS, false, "leather boots (+1 dodge)"},
+        {IRON_BOOTS, false, "iron boots (1 def)"}, {SOFT_BOOTS, false, "soft boots"},
+        {SPEED_BOOTS, false, "Boots of Speed (+1 speed +1 dodge)"},
+        {SPEED_BOOTS, true, "Boots of Speed (-1 speed +1 dodge)"},
+        {WINGED_BOOTS, false, "Winged Boots (+1 dodge)"}, {WINGED_BOOTS, true, "Winged Boots (-2 dodge)"},
+        {IRON_HELM, false, "iron helm +2 (4 def -1 dodge)", 2},
+        {LEATHER_BOOTS, false, "leather boots -1 (-1 def +1 dodge)", -1},
+        {SOFT_BOOTS, false, "soft boots +1 (1 def)", 1}};
+    for(const auto& row : worn) {
+        Item item = make_equipment(row.type, row.enchant);
+        item.info |= static_cast<uint8_t>(ITEM_IDENTIFIED | (row.cursed ? ITEM_CURSED : 0));
+        format_item(item, text);
+        if(std::strcmp(text, row.label)) {
+            std::fprintf(stderr, "worn gear label: %s != %s\n", text, row.label); return 1;
+        }
+        check_drawn_item(item);
+    }
     Item book{SPELLBOOK,BOOK_SURVIVAL}; format_item(book,text);
     if(!std::strstr(text,"Book of Survival")) { std::fprintf(stderr,"spellbook name: %s\n",text); return 1; }
     check_drawn_item(book);

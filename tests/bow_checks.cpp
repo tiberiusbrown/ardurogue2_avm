@@ -12,7 +12,7 @@ void require(bool, const char*);
 
 namespace {
 void arena(uint8_t bow=SHORT_BOW, uint8_t ammo=4) {
-    game={}; game.offhand_slot=NONE; session={NONE,DEATH,false};
+    game={}; game.offhand_slot=game.helm_slot=game.boots_slot=NONE; session={NONE,DEATH,false};
     game.player={10,10}; game.hp=game.max_hp=240; game.hunger=240;
     game.strength=5; game.dexterity=4; game.speed=1; game.level=1;
     game.random_state=1; game.weapon_slot=bow==NO_ITEM ? NONE : 0;
@@ -25,7 +25,7 @@ void target(uint8_t range, uint8_t type=ORC, uint8_t hp=200) {
 void hit_seed(bool hit) {
     for(unsigned s=1;s<=65535;++s) {
         game.random_state=static_cast<uint16_t>(s);
-        bool result=physical_attack_hits(player_ranged_accuracy(game.inventory[0].type),monster_dexterity(game.monsters[0].type));
+        bool result=physical_attack_hits(player_ranged_accuracy(),monster_dexterity(game.monsters[0].type));
         if(result==hit) { game.random_state=static_cast<uint16_t>(s); return; }
     }
     require(false,"no arrow hit/miss fixture seed");
@@ -33,7 +33,7 @@ void hit_seed(bool hit) {
 }
 
 void check_bows() {
-    static_assert(sizeof(Item)==2 && offsetof(Game,see_invisible)==844 + 4*(GROUND_ITEMS-16) + 2*(INVENTORY-16) && SAVE_VERSION==34,"saved state changed");
+    static_assert(sizeof(Item)==2 && offsetof(Game,see_invisible)==844 + 4*(GROUND_ITEMS-16) + 2*(INVENTORY-16) && SAVE_VERSION==35,"saved state changed");
     for(unsigned t=0;t<=255;++t) {
         require(is_ammo(t)==(t==ARROWS),"ammo range overlaps another category");
         require(is_bow(t)==(t==SHORT_BOW || t==LONG_BOW),"bow range overlaps another category");
@@ -68,26 +68,25 @@ void check_bows() {
 
     for(uint8_t bow:{SHORT_BOW,LONG_BOW}) {
         auto m=weapon_definition(bow); auto r=ranged_weapon_definition(bow);
-        require(m.minimum_damage==1 && m.maximum_damage==2 && m.accuracy==-2,"bow melee definition wrong");
+        require(m.minimum_damage==1 && m.maximum_damage==2,"bow melee definition wrong");
         require(r.minimum_damage==(bow==SHORT_BOW ? 4 : 5) && r.maximum_damage==(bow==SHORT_BOW ? 7 : 8) &&
-            r.accuracy==(bow==SHORT_BOW ? 1 : 0) && r.range==(bow==SHORT_BOW ? 5 : 6),"bow ranged definition wrong");
+            r.range==(bow==SHORT_BOW ? 5 : 6),"bow ranged definition wrong");
         for(uint8_t d:{r.range,static_cast<uint8_t>(r.range+1)}) {
             arena(bow); target(d); hit_seed(true);
             require(throw_or_shoot(1,1,0) && game.inventory[1].info==3 && game.turns==1,"shot did not consume turn/arrow");
             require((game.monsters[0].hp<200)==(d==r.range),"bow range boundary wrong");
         }
-        for(int8_t enchant:{-5,0,5}) for(uint8_t strength:{1,5,20}) for(unsigned seed=1;seed<150;++seed) {
+        for(int8_t enchant:{-3,0,3}) for(uint8_t strength:{1,5,20}) for(unsigned seed=1;seed<150;++seed) {
             arena(bow); target(3); game.strength=strength; set_equipment_enchant(game.inventory[0],enchant);
             game.level=10; game.inventory[2]={RING_ATTACK,3}; game.ring_slots[0]=2;
-            require(player_ranged_accuracy(bow)==game.dexterity+3+3+r.accuracy,"ranged accuracy leaked enchant or omitted bonus");
+            require(player_ranged_accuracy()==game.dexterity+3+3,"ranged accuracy leaked enchant or omitted bonus");
             game.random_state=seed;
-            bool hit=physical_attack_hits(player_ranged_accuracy(bow),monster_dexterity(ORC));
+            bool hit=physical_attack_hits(player_ranged_accuracy(),monster_dexterity(ORC));
             uint8_t damage=0;
             if(hit) {
-                uint8_t rolled=weapon_damage_roll(r.minimum_damage,r.maximum_damage,enchant);
-                uint8_t raw=physical_raw_damage(rolled,strength);
-                uint8_t absorbed=armor_absorption(monster_armor(ORC),0);
-                damage=physical_damage_after_armor(raw,absorbed);
+                uint8_t rolled=weapon_damage_roll(r.minimum_damage,r.maximum_damage);
+                uint8_t raw=physical_raw_damage(rolled,strength,enchant);
+                damage=physical_damage_after_defense(raw,monster_armor(ORC));
             }
             game.random_state=seed;
             bool accepted=throw_or_shoot(1,1,0);
@@ -141,11 +140,11 @@ void check_bows() {
         }
     }
     require(changed>30,"ammo quantity isolation fixture had no independent variation");
-    // Every one of the 87 category outcomes is reached through the real generator.
+    // Every one of the 91 category outcomes is reached through the real generator.
     unsigned food=0,ammo=0;
-    for(unsigned chance=0;chance<87;++chance) {
+    for(unsigned chance=0;chance<91;++chance) {
         uint16_t seed=1;
-        for(;;++seed) { uint16_t state=seed; if(next_random(state)%87==chance) break; }
+        for(;;++seed) { uint16_t state=seed; if(next_random(state)%91==chance) break; }
         arena(); populate_items(seed,0x1234);
         auto type=game.ground[0].item.type;
         food+=type==FOOD; ammo+=type==ARROWS;

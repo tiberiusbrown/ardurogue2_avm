@@ -49,11 +49,13 @@ static void capture_pickup_message(int16_t x, int16_t y, const char* text)
 static void pickup_fixture()
 {
     using namespace rogue;
-    game = {}; session = {NONE, DEATH, false}; ui = {}; ui.mode = PLAY;
+    game = {}; game.helm_slot = game.boots_slot = NONE; session = {NONE, DEATH, false}; ui = {}; ui.mode = PLAY;
     game.player = {10, 10}; game.up = {2, 2}; game.down = {40, 20};
     game.hp = game.max_hp = 100; game.hunger = 220; game.speed = 4; game.level = 1;
     game.random_state = 123;
     game.weapon_slot = game.armor_slot = game.amulet_slot = game.offhand_slot =
+        game.helm_slot =
+        game.boots_slot =
         game.ring_slots[0] = game.ring_slots[1] = NONE;
     status_clear(); pickup_message.clear();
 }
@@ -231,7 +233,7 @@ static bool check_hidden_arrow_status()
 {
     using namespace rogue;
     for(bool hit : {false, true}) for(uint8_t hp : {uint8_t(1), uint8_t(100)}) {
-        game = {}; game.offhand_slot = NONE; session = {NONE, DEATH, false}; ui = {};
+        game = {}; game.offhand_slot = game.helm_slot = game.boots_slot = NONE; session = {NONE, DEATH, false}; ui = {};
         game.player = {20, 15}; game.hp = game.max_hp = 240; game.hunger = 240;
         game.strength = 5; game.dexterity = 4; game.speed = game.level = 1;
         game.weapon_slot = 0;
@@ -241,7 +243,7 @@ static bool check_hidden_arrow_status()
         game.monsters[0] = {{23, 15}, PHANTOM, hp, 15, {0, 0}, 0};
         for(unsigned seed = 1; seed <= 65535; ++seed) {
             game.random_state = uint16_t(seed);
-            if(physical_attack_hits(player_ranged_accuracy(LONG_BOW), monster_dexterity(PHANTOM)) == hit) {
+            if(physical_attack_hits(player_ranged_accuracy(), monster_dexterity(PHANTOM)) == hit) {
                 game.random_state = uint16_t(seed); break;
             }
         }
@@ -261,9 +263,9 @@ static bool check_hidden_arrow_status()
 static bool check_monster_reference_status()
 {
     using namespace rogue;
-    game = {}; game.offhand_slot = NONE; ui = {}; session = {NONE, DEATH, false};
+    game = {}; game.offhand_slot = game.helm_slot = game.boots_slot = NONE; ui = {}; session = {NONE, DEATH, false};
     game.player = {20, 15}; game.hp = game.max_hp = 100;
-    game.offhand_slot = NONE;
+    game.offhand_slot = game.helm_slot = game.boots_slot = NONE;
     game.weapon_slot = game.armor_slot = game.amulet_slot = NONE;
     game.ring_slots[0] = game.ring_slots[1] = NONE;
     game.inventory[15] = {GLOWING_ORB, 0}; game.offhand_slot = 15;
@@ -658,11 +660,13 @@ static bool check_feature_prompts()
         bool picks_item = type == FEATURE_SACRIFICIAL_ALTAR ||
             type == FEATURE_ENCHANTED_FORGE || type == FEATURE_ALCHEMICAL_POOL;
         for(unsigned response = 0; response < (picks_item ? 3u : 2u); ++response) {
-            game = {}; session = {NONE, DEATH, false}; ui = {}; ui.mode = PLAY;
+            game = {}; game.helm_slot = game.boots_slot = NONE; session = {NONE, DEATH, false}; ui = {}; ui.mode = PLAY;
             game.player = {10, 10}; game.up = {2, 2}; game.down = {40, 20};
             game.hp = 20; game.max_hp = 100; game.hunger = 220;
             game.speed = 4; game.level = 1; game.random_state = 123;
             game.weapon_slot = game.armor_slot = game.amulet_slot = game.offhand_slot =
+                game.helm_slot =
+                game.boots_slot =
                 game.ring_slots[0] = game.ring_slots[1] = NONE;
             game.inventory[0] = make_equipment(LONG_SWORD, 0);
             game.features[0] = {{11, 10}, type};
@@ -801,8 +805,8 @@ static bool check_full_map_pixels()
 static bool check_object_map()
 {
     using namespace rogue;
-    game={}; session={NONE,DEATH,false}; ui={}; ui.mode=OBJECT_MAP;
-    game.player={10,10}; game.weapon_slot=game.armor_slot=game.offhand_slot=game.amulet_slot=NONE;
+    game={}; game.helm_slot = game.boots_slot = NONE; session={NONE,DEATH,false}; ui={}; ui.mode=OBJECT_MAP;
+    game.player={10,10}; game.weapon_slot=game.armor_slot=game.offhand_slot=game.helm_slot=game.boots_slot=game.amulet_slot=NONE;
     game.ring_slots[0]=game.ring_slots[1]=NONE;
     game.ground[0]={{0,0},{POTION_FIRE,1}};
     game.ground[GROUND_ITEMS-1]={{63,31},{SCROLL_SUMMONING,1}};
@@ -867,7 +871,7 @@ static bool check_direction_prompt()
 static bool check_feature_rendering()
 {
     using namespace rogue;
-    game={}; game.offhand_slot=NONE; session={NONE,DEATH,false}; ui={}; ui.mode=PLAY;
+    game={}; game.helm_slot = game.boots_slot = NONE; game.offhand_slot=game.helm_slot=game.boots_slot=NONE; session={NONE,DEATH,false}; ui={}; ui.mode=PLAY;
     game.player={20,15}; game.up={2,2}; game.down={50,25}; game.hp=game.max_hp=100;
     game.hunger=220; game.speed=4; game.random_state=123;
     game.weapon_slot=game.armor_slot=game.amulet_slot=game.ring_slots[0]=game.ring_slots[1]=NONE;
@@ -910,10 +914,10 @@ static bool check_feature_rendering()
 
 static bool check_study_render() {
     using namespace rogue;
-    game={}; session={NONE,DEATH,false}; ui={}; ui.mode=PLAY;
+    game={}; game.helm_slot = game.boots_slot = NONE; session={NONE,DEATH,false}; ui={}; ui.mode=PLAY;
     game.player={20,15}; game.up={2,2}; game.down={40,25}; game.hp=game.max_hp=100; game.hunger=255; game.level=1;
     game.run_seed=game.random_state=71; game.speed=1;
-    game.weapon_slot=game.armor_slot=game.amulet_slot=game.offhand_slot=game.ring_slots[0]=game.ring_slots[1]=NONE;
+    game.weapon_slot=game.armor_slot=game.amulet_slot=game.offhand_slot=game.helm_slot=game.boots_slot=game.ring_slots[0]=game.ring_slots[1]=NONE;
     game.inventory[2]={SPELLBOOK,BOOK_CONTROL}; game.known_spells=1;
     if(!begin_study(2,FROSTBIND)) return false;
     unsigned start=avm_test_displays;
@@ -933,7 +937,7 @@ static std::string book_text;
 static void capture_book_text(int16_t, int16_t, const char* text) { book_text+=text; book_text+='|'; }
 static bool check_book_render() {
     using namespace rogue;
-    game={}; game.known_spells=spell_bit(CONFOUND); Game before=game;
+    game={}; game.helm_slot = game.boots_slot = NONE; game.known_spells=spell_bit(CONFOUND); Game before=game;
     book_text.clear(); avm_test_text_hook=capture_book_text;
     SpellbookView view{spellbook_mask(BOOK_CONTROL),game.known_spells};
     render_spellbook(BOOK_CONTROL,view,FROSTBIND,0); avm_test_text_hook=nullptr;
@@ -1026,8 +1030,8 @@ static bool check_character_screen()
     ui = {}; ui.mode = CHARACTER;
     Game before = game;
     std::string text = capture_screen(0);
-    if(text != "Level 1|XP 0/7|HP 18/18|MP 6/6|Strength 5|Armor 0|Dexterity 4|Damage 1-3|"
-       "Magic res. 2|Speed Normal|Light 3|Food 86%|No active effects|" || !screen_in_bounds ||
+    if(text != "Level 1|XP 0/7|Food 86%|HP 18/18|MP 6/6|Strength 5|Dexterity 4|Damage 1-3|"
+       "Defense 0|Aim 4|Dodge 4|Magic res. 2|Light 3|No active effects|" || !screen_in_bounds ||
        std::memcmp(&before, &game, sizeof game)) return false;
     game.hunger = 30; game.confused = game.slowed = game.weakened = game.haste = 4;
     game.paralyzed = game.invisible = game.see_invisible = game.levitation = game.fire_resistance = 4;
@@ -1080,7 +1084,7 @@ static bool check_high_score_screens()
         game.score = score;
         finish(cause);
     };
-    game = {};
+    game = {}; game.helm_slot = game.boots_slot = NONE;
     capture_scores(TITLE);
     if(score_lines[13] != "ArduRogue 2" || score_lines[24] != "New Game" ||
        !score_lines[33].empty() || score_lines[58] != "The Amulet awaits...") return false;
@@ -1110,7 +1114,7 @@ static bool check_high_score_screens()
     for(auto [cause, text] : {std::pair<uint8_t, const char*>{ORC, "Killed by an orc"},
                               {INCUBUS, "Killed by an incubus"}, {ANGEL, "Killed by a fallen angel"},
                               {LORD, "Killed by Lord of Darkness"}, {CAUSE_ESCAPED, "Escaped with the Amulet!"}}) {
-        game = {};
+        game = {}; game.helm_slot = game.boots_slot = NONE;
         finish_run(5, cause);
         capture_scores(END);
         if(score_lines[23] != text) return false;
@@ -1119,7 +1123,7 @@ static bool check_high_score_screens()
 
     // Every cause fits beside the widest score and under the heading.
     for(uint8_t cause = 1; cause < CAUSE_COUNT; ++cause) {
-        game = {};
+        game = {}; game.helm_slot = game.boots_slot = NONE;
         finish_run(65535, cause);
         capture_scores(END);
         const std::string& row = score_lines[38];
@@ -1242,7 +1246,7 @@ int main()
     };
     const uint32_t expected[] = {
         0xc0b79398u, 0xc7113a38u, 0x473d2b98u, 0x8bbf3a38u,
-        0x139ce769u, 0xf8c9f813u, 0x12aebd80u, 0x7e79f8d6u,
+        0x139ce769u, 0x580d3d6bu, 0x12aebd80u, 0x7e79f8d6u,
         0xc23ea060u, 0xfda6b738u, 0xf0f1ec57u
     };
     bool failed = false;

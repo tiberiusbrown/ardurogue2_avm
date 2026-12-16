@@ -16,7 +16,7 @@ int integer(const std::string& s) {
     return n;
 }
 uint8_t content(const std::string& s, bool monster) {
-    int last=monster ? rogue::MONSTER_TYPES-1 : rogue::SPELLBOOK;
+    int last=monster ? rogue::MONSTER_TYPES-1 : rogue::ITEM_TYPE_COUNT-1;
     for(int i=1;i<=last;++i) {
         const char* name=monster ? monster_name(uint8_t(i)) : item_name(uint8_t(i));
         // CSV labels retain schema-2 spellings; accept renamed potion enums too.
@@ -28,7 +28,7 @@ uint8_t content(const std::string& s, bool monster) {
 int group(uint8_t t) {
     using namespace rogue;
     return t==FOOD ? 1 : is_potion(t) ? 2 : is_scroll(t) ? 3 : is_weapon(t) ? 4 :
-        is_armor(t) ? 5 : is_light(t) ? 11 : is_shield(t) ? 12 : is_ring(t) ? 6 : is_amulet(t) ? 7 : is_wand(t) ? 8 : is_ammo(t) ? 10 : 9;
+        is_worn(t) ? 5 : is_light(t) ? 11 : is_shield(t) ? 12 : is_ring(t) ? 6 : is_amulet(t) ? 7 : is_wand(t) ? 8 : is_ammo(t) ? 10 : 9;
 }
 }
 Rule parse_rule(const std::string& text) {
@@ -46,7 +46,8 @@ Rule parse_rule(const std::string& text) {
         else if(n=="new-consumables-percent") max=100;
         else if(n=="ground") { min=16; max=24; }
         else if(n=="inventory") { min=16; max=20; }
-        else if(n=="monsters" || n=="phantom-count") { min=1; max=12; }
+        else if(n=="monsters" || n=="phantom-count" || n=="ascent-monsters") { min=1; max=12; }
+        else if(n=="ascent-min-strength" || n=="ascent-min-health") max=255;
         else if(n=="sight-duration") { min=1; max=254; }
         else if(n=="natural-regen-interval") max=128;
         else if(n=="healing-min-quarters") { min=1; max=4; }
@@ -57,7 +58,9 @@ Rule parse_rule(const std::string& text) {
         else if(n=="dog-strength" || n=="dog-speed" || n=="dog-health") { min=1; max=255; }
         else if(n=="dog-dexterity") max=255;
         else if(n=="dog-armor") max=20;
-        else if(n!="sight-percent" && n!="sight-early-percent" && n!="early-equipment-percent" && n!="late-strength-percent" && n!="late-dexterity-percent" && n!="late-health-percent" && n!="ascent-strength-percent")
+        else if(n=="late-strength-percent" || n=="late-health-percent") max=200;
+        else if(n!="sight-percent" && n!="sight-early-percent" && n!="early-equipment-percent" && n!="late-strength-percent" && n!="late-dexterity-percent" && n!="late-health-percent" && n!="ascent-strength-percent" &&
+            n!="ascent-min-strength" && n!="ascent-min-health" && n!="ascent-monsters")
             throw std::runtime_error("unknown balance parameter: "+n);
         if(value<min || value>max) throw std::runtime_error("balance value out of range: "+n);
         if(n=="natural-regen-interval" && value!=0 && value!=64 && value!=128)

@@ -410,7 +410,7 @@ __attribute__((noinline)) void creature_attack(uint8_t attacker, uint8_t target,
     }
     uint8_t raw = magical ? static_cast<uint8_t>(2 + roll(3)) : static_cast<uint8_t>(monster_strength(source.type) + roll(3));
     if(monster_effect(source, MON_WEAKENED)) raw = static_cast<uint8_t>((raw + 1) / 2);
-    uint8_t damage = magical ? raw : physical_damage_after_armor(raw, armor_absorption(monster_armor(victim.type), 0));
+    uint8_t damage = magical ? raw : physical_damage_after_defense(raw, monster_armor(victim.type));
     uint8_t dealt = damage < victim.hp ? damage : victim.hp;
     SIM_EVENT(sim::EventKind::PetHit, attacker, source.type, 1, pet);
     SIM_EVENT(sim::EventKind::PetDealtDamage, attacker, source.type, dealt, pet);

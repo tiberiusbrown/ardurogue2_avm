@@ -175,9 +175,106 @@ __attribute__((noinline)) PickupResult take_item(uint8_t index)
     return result;
 }
 
+// Says what putting on a piece of gear does. Plain protection and numbers that
+// its name already shows are left out.
+static __attribute__((noinline)) void status_effect(Item item)
+{
+    const bool cursed = item_is_cursed(item);
+    const char PROGMEM* text = nullptr;
+    switch(item.type) {
+    case DAGGER: text = F("You can strike twice."); break;
+    case SPEAR: text = F("You can strike two tiles ahead."); break;
+    case MACE: text = F("Your blows ignore Defense."); break;
+    case TWO_HANDED_SWORD: text = F("Your swings sweep wide."); break;
+    case STORMBRINGER: text = F("The black blade hungers."); break;
+    case GLASS_SWORD: text = F("The blade feels fragile."); break;
+    case HAMMER_OF_RUIN:
+        text = cursed ? F("The hammer drags at your arms.") : F("Your blows will shove foes back.");
+        break;
+    case DRAGONHIDE:
+        text = cursed ? F("You feel flammable.") : F("You become immune to fire.");
+        break;
+    case TITAN_PLATE: if(cursed) text = F("You feel sluggish."); break;
+    case MINERS_HELM: text = F("Your helm lights the way."); break;
+    case HORNED_HELM: case RING_STRENGTH:
+        text = cursed ? F("You feel weaker.") : F("You feel stronger.");
+        break;
+    case SEEING_HELM:
+        text = cursed ? F("The world grows dim.") : F("You can see the unseen.");
+        break;
+    case SOFT_BOOTS: text = F("Your footsteps become softer."); break;
+    case SPEED_BOOTS: case AMULET_SPEED:
+        text = cursed ? F("You feel slower.") : F("You feel quicker.");
+        break;
+    case WINGED_BOOTS:
+        text = cursed ? F("Your feet feel heavy.") : F("You rise off the ground.");
+        break;
+    case RING_SEE_INVISIBLE:
+        text = cursed ? F("Your sight flickers.") : F("You can see the unseen.");
+        break;
+    case RING_DEXTERITY:
+        text = cursed ? F("You feel clumsy.") : F("You feel more agile.");
+        break;
+    case RING_PROTECTION:
+        text = cursed ? F("You feel exposed.") : F("You feel protected.");
+        break;
+    case RING_FIRE_IMMUNITY:
+        text = cursed ? F("You feel flammable.") : F("You become immune to fire.");
+        break;
+    case RING_ATTACK:
+        text = cursed ? F("Your aim falters.") : F("Your aim sharpens.");
+        break;
+    case RING_SUSTENANCE:
+        text = cursed ? F("Your hunger grows.") : F("Your hunger slows.");
+        break;
+    case RING_REPRISAL:
+        text = cursed ? F("The ring is eager to bite you.") : F("You are ready to strike back.");
+        break;
+    case RING_HUNT:
+        text = cursed ? F("Your shots go astray.") : F("Your shots fly true.");
+        break;
+    case RING_ILLUMINATION: case AMULET_BRILLIANCE:
+        text = cursed ? F("Your light dims.") : F("Your light brightens.");
+        break;
+    case AMULET_CLARITY:
+        text = cursed ? F("Your thoughts grow muddy.") : F("Confusion cannot touch you.");
+        break;
+    case AMULET_CONSERVATION:
+        text = cursed ? F("Your potions feel unsteady.") : F("Your potions may last longer.");
+        break;
+    case AMULET_REGENERATION:
+        text = cursed ? F("Your wounds will heal poorly.") : F("Your wounds begin to close.");
+        break;
+    case AMULET_VAMPIRE:
+        text = cursed ? F("The amulet thirsts for you.") : F("You thirst for blood.");
+        break;
+    case AMULET_IRONBLOOD:
+        text = cursed ? F("Your limbs feel stiff.") : F("Paralysis cannot touch you.");
+        break;
+    case AMULET_VITALITY:
+        text = cursed ? F("You feel frail.") : F("You feel hardier.");
+        break;
+    case AMULET_WISDOM:
+        text = cursed ? F("You feel dull.") : F("You feel wiser.");
+        break;
+    case AMULET_PHOENIX_HEART:
+        text = cursed ? F("The heart is cold and still.") : F("A second heart beats within you.");
+        break;
+    case AMULET_HEART_OF_GIANT:
+        text = cursed ? F("You feel frail.") : F("You feel mighty and quick.");
+        break;
+    case AMULET_MEDITATION:
+        text = cursed ? F("Your mind is restless.") : F("Your mana returns faster.");
+        break;
+    default: break;
+    }
+    if(text) status(text);
+}
+
 static bool item_is_equipped(uint8_t slot)
 {
     return game.weapon_slot == slot || game.armor_slot == slot || game.offhand_slot == slot ||
+        game.helm_slot == slot || game.boots_slot == slot ||
         game.amulet_slot == slot || game.ring_slots[0] == slot ||
         game.ring_slots[1] == slot;
 }
@@ -189,6 +286,8 @@ static void clear_equipment_slot(uint8_t slot)
         game.weapon_slot = NONE;
     if(game.armor_slot == slot)
         game.armor_slot = NONE;
+    if(game.helm_slot == slot) game.helm_slot = NONE;
+    if(game.boots_slot == slot) game.boots_slot = NONE;
     if(game.amulet_slot == slot)
         game.amulet_slot = NONE;
     if(game.ring_slots[0] == slot)
@@ -223,7 +322,7 @@ __attribute__((noinline)) void burn_offhand_fuel()
     SIM_EVENT(sim::EventKind::FuelExhausted, slot, item.type);
     Item exhausted = item;
     destroy_inventory_item(slot);
-    status_capitalize(); status(exhausted); status(F("goes out."));
+    status_capitalize(); status_bare(exhausted); status(F("goes out."));
 }
 
 static bool remove_equipment_slot(uint8_t slot)
@@ -277,6 +376,14 @@ __attribute__((noinline)) bool swap_ground_item(uint8_t index, uint8_t slot)
     return true;
 }
 
+// Say that a piece of gear is no longer in use.
+__attribute__((noinline)) static void status_unequipped(Item item)
+{
+    status(is_weapon(item.type) || is_offhand(item.type)
+        ? F("You put away") : F("You take off"));
+    status_the(item, '.');
+}
+
 static bool toggle_accessory(uint8_t slot)
 {
     Item& item = game.inventory[slot];
@@ -301,8 +408,7 @@ static bool toggle_accessory(uint8_t slot)
         }
         bool was_invisible = player_is_invisible();
         clear_equipment_slot(slot);
-        status(F("You take off"));
-        status(item, '.');
+        status_unequipped(item);
         if(was_invisible && !player_is_invisible())
             status(F("You become visible again."));
         return true;
@@ -314,7 +420,11 @@ static bool toggle_accessory(uint8_t slot)
             status(F("The cursed item cannot be removed."));
             return false;
         }
+        bool hidden = player_is_invisible();
         clear_equipment_slot(*target);
+        status_unequipped(replaced);
+        if(hidden && !player_is_invisible())
+            status(F("You become visible again."));
     }
     bool was_invisible = player_is_invisible();
     *target = slot;
@@ -333,7 +443,8 @@ static bool toggle_accessory(uint8_t slot)
     if(game.hp > maximum)
         game.hp = maximum;
     status(F("You put on"));
-    status(item, '.');
+    status_the(item, '.');
+    status_effect(item);
     if(item_is_cursed(item)) {
         item.info |= ITEM_IDENTIFIED;
         status(F("It is cursed and cannot be removed."));
@@ -382,6 +493,24 @@ __attribute__((noinline)) static bool legal_teleport_position(Position pos,
 
 bool teleport_player();
 
+// The scroll of annihilation and the wand of storms strike everything in view.
+__attribute__((noinline)) static void strike_visible_monsters(uint8_t type)
+{
+    uint16_t targets = 0;
+    for(uint8_t i = 0; i < HOSTILE_MONSTERS; ++i)
+        if(game.monsters[i].type && player_can_see_monster(i) && can_see(game.monsters[i].pos))
+            targets |= static_cast<uint16_t>(1u << i);
+    if(!targets) status(F("Nothing happens."));
+    for(uint8_t i = 0; i < HOSTILE_MONSTERS; ++i) {
+        const Monster& target = game.monsters[i];
+        if(!(targets & (1u << i)) || !target.type) continue;
+        SIM_EVENT(sim::EventKind::PlayerAttack, i, target.type);
+        uint8_t damage = type == WAND_STORMS ? static_cast<uint8_t>(16 + roll(8)) :
+            target.type == LORD ? RELIC_LORD_DAMAGE : 255;
+        damage_monster(i, damage, true);
+    }
+}
+
 __attribute__((noinline)) void apply_scroll_effect(uint8_t type, uint8_t target_slot)
 {
     if(type == SCROLL_IDENTIFY || type == SCROLL_ENCHANT ||
@@ -429,6 +558,17 @@ __attribute__((noinline)) void apply_scroll_effect(uint8_t type, uint8_t target_
         return;
     }
     if(type == SCROLL_TAMING) { tame_monster(target_slot, TamingMethod::Scroll); return; }
+    if(type == SCROLL_ANNIHILATION) { strike_visible_monsters(type); return; }
+    if(type == SCROLL_STASIS) {
+        for(uint8_t i = 0; i < HOSTILE_MONSTERS; ++i) {
+            Monster& target = game.monsters[i];
+            if(!target.type) continue;
+            uint8_t duration = target.type == LORD ? STASIS_TURNS / 3 : STASIS_TURNS;
+            if(target.stun < duration) target.stun = duration;
+        }
+        status(F("Time stops for your enemies!"));
+        return;
+    }
     if(type == SCROLL_TELEPORT) {
         teleport_player();
         return;
@@ -574,25 +714,52 @@ __attribute__((noinline)) static bool apply_inventory(uint8_t slot)
             return false;
         }
         if(is_fueled_light(item.type) && !item.info) return false;
+        if(old != slot && is_shield(item.type) && weapon_sweeps(equipped_type(game.weapon_slot))) {
+            status(F("Your sword needs both hands."));
+            return false;
+        }
         game.offhand_slot = old == slot ? NONE : slot;
         session.repeat_slot = slot;
-        identify_item(slot);
-        status(old == slot ? F("You take off") : F("You equip"));
-        status(item, '.');
+        if(old < INVENTORY) status_unequipped(game.inventory[old]);
+        if(old != slot) {
+            identify_item(slot);
+            status(F("You equip"));
+            status_the(item, '.');
+        }
         return true;
     }
-    if(is_equipment(item.type)) {
-        uint8_t& equipped_slot = is_weapon(item.type) ? game.weapon_slot : game.armor_slot;
-        if(equipped_slot != slot && equipped_slot < INVENTORY &&
-           item_is_cursed(game.inventory[equipped_slot])) {
+    if(is_weapon(item.type) || is_worn(item.type)) {
+        uint8_t& equipped_slot = is_weapon(item.type) ? game.weapon_slot :
+            is_armor(item.type) ? game.armor_slot :
+            is_helm(item.type) ? game.helm_slot : game.boots_slot;
+        if(equipped_slot < INVENTORY && item_is_cursed(game.inventory[equipped_slot])) {
             status(F("The cursed item cannot be removed."));
             return false;
+        }
+        if(equipped_slot == slot) {
+            equipped_slot = NONE;
+            session.repeat_slot = slot;
+            status_unequipped(item);
+            return true;
+        }
+        if(weapon_sweeps(item.type) && is_shield(equipped_type(game.offhand_slot))) {
+            Item shield = game.inventory[game.offhand_slot];
+            if(item_is_cursed(shield)) {
+                status(F("The cursed shield leaves no hand free."));
+                return false;
+            }
+            game.offhand_slot = NONE;
+            if(equipped_slot < INVENTORY) status_unequipped(game.inventory[equipped_slot]);
+            status_unequipped(shield);
+        } else if(equipped_slot < INVENTORY) {
+            status_unequipped(game.inventory[equipped_slot]);
         }
         equipped_slot = slot;
         session.repeat_slot = slot;
         identify_item(slot);
-        status(F("You equip"));
-        status(item, '.');
+        status(is_weapon(item.type) ? F("You equip") : F("You put on"));
+        status_the(item, '.');
+        status_effect(item);
         return true;
     }
     switch(item.type) {
@@ -624,6 +791,31 @@ __attribute__((noinline)) static bool apply_inventory(uint8_t slot)
         status(Item{item.type, 1}, '.');
         set_item_value(item, static_cast<uint8_t>(item_value(item) - 1));
         if(!item_value(item)) item.type = NO_ITEM;
+        break;
+    case ELIXIR_OF_LIFE: case TITANS_BLOOD:
+        status(F("You drink"));
+        status(item, '.');
+        SIM_EVENT(sim::EventKind::Consumed, NONE, item.type);
+        if(item.type == ELIXIR_OF_LIFE) {
+            game.max_hp = game.max_hp > 255 - ELIXIR_HEALTH ? 255 : game.max_hp + ELIXIR_HEALTH;
+            game.confused = game.paralyzed = game.slowed = 0;
+            game.weakened = game.blindness = game.vamp_drain = 0;
+            game.hp = player_max_hp();
+            game.mana = player_max_mana();
+            status(F("Life floods through you!"));
+        } else {
+            game.weakened = 0;
+            game.strength = game.strength > MAX_TITAN_STRENGTH - 2 ? MAX_TITAN_STRENGTH : game.strength + 2;
+            if(game.dexterity < 12) ++game.dexterity;
+            status(F("You feel mighty!"));
+        }
+        item.type = NO_ITEM;
+        break;
+    case SCROLL_ANNIHILATION: case SCROLL_STASIS:
+        status(F("You read"));
+        status(item, '.');
+        SIM_EVENT(sim::EventKind::Consumed, NONE, item.type);
+        item.type = NO_ITEM;
         break;
     case POTION_HEALING: case POTION_CONFUSION: case POTION_POISON: case POTION_HARMING:
     case POTION_STRENGTH: case POTION_DEXTERITY: case POTION_PARALYSIS: case POTION_SLOWING:
@@ -786,7 +978,7 @@ __attribute__((noinline)) bool use_inventory(uint8_t slot, uint8_t target_slot)
     }
     if(!apply_inventory(slot))
         return false;
-    if(is_scroll(used_type)) {
+    if(is_scroll(used_type) || is_relic_scroll(used_type)) {
 #if defined(ARDUROGUE2_SIM)
         sim::DamageScope damage_source(sim::Cause::Item, used_type);
 #endif
@@ -878,17 +1070,17 @@ __attribute__((noinline)) static bool apply_arrow(uint8_t slot, int8_t dx, int8_
         Monster& target = game.monsters[ray.monster];
         target.state |= MON_AGGRO;
         SIM_EVENT(sim::EventKind::PlayerAttack, ray.monster, target.type);
-        bool hit = physical_attack_hits(player_ranged_accuracy(bow), monster_dexterity(target.type));
+        bool hit = physical_attack_hits(player_ranged_accuracy(), monster_dexterity(target.type));
         status(hit ? F("The arrow hits") : F("The arrow misses"));
         status(target, '.');
         uint8_t damage = 0;
         if(hit) {
             int8_t enchant = bow == NO_ITEM ? 0 : equipment_enchant(game.inventory[game.weapon_slot]);
             uint8_t raw = physical_raw_damage(weapon_damage_roll(ranged.minimum_damage,
-                ranged.maximum_damage, enchant), player_strength());
+                ranged.maximum_damage), player_strength(), enchant);
             int16_t adjusted = static_cast<int16_t>(raw) + artifact_ring_bonus(RING_HUNT, 6, -4);
             raw = static_cast<uint8_t>(adjusted < 1 ? 1 : adjusted > 255 ? 255 : adjusted);
-            damage = physical_damage_after_armor(raw, armor_absorption(monster_armor(target.type), 0));
+            damage = physical_damage_after_defense(raw, monster_armor(target.type));
         }
         SIM_EVENT(sim::EventKind::ArrowTarget, ray.monster, bow, damage,
                   static_cast<uint8_t>(ray.steps | (hit ? 0x80 : 0)));
@@ -970,7 +1162,7 @@ static void polymorph_monster(uint8_t index)
     // is scroll. Other forms must not retain the old mimic's appearance bits.
     target.state &= static_cast<uint8_t>(~(MIMIC_APPEARANCE_MASK | MON_BLINDED));
     SIM_EVENT(sim::EventKind::MonsterChanged, index, target.type);
-    target.hp = monster_health(target.type);
+    target.hp = monster_max_health(target.type);
     target.stun = 0;
     target.effects[0] = target.effects[1] = 0;
 }
@@ -1256,9 +1448,46 @@ __attribute__((noinline)) static void finish_wand(uint8_t slot)
         if(session.repeat_slot == slot) session.repeat_slot = NONE;
     }
 }
+// Relic wands never misfire: death takes one foe, storms take all in view.
+__attribute__((noinline)) static bool apply_relic_wand(uint8_t slot, int8_t dx, int8_t dy)
+{
+    Item& item = game.inventory[slot];
+    const uint8_t type = item.type;
+    if(game.paralyzed || !item_value(item) ||
+       (type == WAND_DEATH && ((!dx && !dy) || (dx && dy)))) return false;
+    status(F("You use"));
+    status(item, '.');
+    SIM_EVENT(sim::EventKind::ChargeUsed, slot, type);
+    set_item_value(item, static_cast<uint8_t>(item_value(item) - 1));
+    if(type == WAND_STORMS) strike_visible_monsters(type);
+    else {
+        RayResult ray = scan_ray(game.player, dx, dy, 6);
+        animate_ray(game.player, dx, dy, ray.steps);
+        if(ray.monster == NONE || friendly_slot(ray.monster)) status(F("Nothing happens."));
+        else {
+            Monster& target = game.monsters[ray.monster];
+            SIM_EVENT(sim::EventKind::PlayerAttack, ray.monster, target.type);
+            damage_monster(ray.monster, target.type == LORD ? RELIC_LORD_DAMAGE : 255, true);
+        }
+    }
+    if(!item_value(item)) {
+        status(F("The wand crumbles to dust."));
+        destroy_inventory_item(slot);
+    }
+    return true;
+}
+
 __attribute__((noinline)) bool use_wand(uint8_t slot, int8_t dx, int8_t dy)
 {
     if(studying()) return false;
+    if(slot < INVENTORY && is_relic_wand(game.inventory[slot].type)) {
+#if defined(ARDUROGUE2_SIM)
+        sim::DamageScope relic_source(sim::Cause::Item, game.inventory[slot].type);
+#endif
+        if(!apply_relic_wand(slot, dx, dy)) return false;
+        if(!session.ended) end_turn();
+        return true;
+    }
 #if defined(ARDUROGUE2_SIM)
     sim::DamageScope damage_source(sim::Cause::Item, slot < INVENTORY ? game.inventory[slot].type : NO_ITEM);
 #endif

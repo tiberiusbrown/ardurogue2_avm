@@ -28,7 +28,7 @@ int main(int argc,char** argv) {
         for(unsigned seed=1;seed<=seeds;++seed) for(uint8_t party=0;party<sizeof parties/sizeof *parties;++party)
         for(uint8_t species:{uint8_t(PHANTOM),uint8_t(DRAGON),uint8_t(LORD)}) for(uint8_t count:{uint8_t(1),uint8_t(4),uint8_t(12)}) {
             if(species==LORD && count!=1) continue;
-            game={}; session={NONE,DEATH,false};
+            game={}; game.helm_slot = game.boots_slot = NONE; session={NONE,DEATH,false};
             game.player={20,15}; game.up={2,2}; game.down={40,25};
             game.floor=species==PHANTOM ? 4 : species==LORD ? 15 : 12;
             game.run_seed=game.random_state=uint16_t(seed); game.level=20;

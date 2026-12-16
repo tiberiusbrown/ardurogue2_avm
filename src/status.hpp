@@ -27,6 +27,10 @@ void status(const char PROGMEM* words);
 void status(const char PROGMEM* words, char punctuation);
 void status(Item item);
 void status(Item item, char punctuation);
+// "a <item>" without its numbers, for narration.
+void status_bare(Item item);
+// "the <item>", for naming gear the player is changing.
+void status_the(Item item, char punctuation);
 // Item name in the plural, without a quantity or article.
 void status_plural(Item item, char punctuation);
 // Includes "the" only for a legitimately visible target, otherwise "something".

@@ -3,6 +3,7 @@
 #include "game_internal.hpp"
 #include "status.hpp"
 #include "world.hpp"
+#include "world_gen.hpp"
 #include "sim_hooks.hpp"
 #include <string.h>
 
@@ -80,13 +81,25 @@ int8_t artifact_ring_bonus(uint8_t type, int8_t positive, int8_t negative)
     return value;
 }
 
+int8_t helm_light_bonus()
+{
+    // Checked first: this and sight run many times a turn, usually bareheaded.
+    if(game.helm_slot >= INVENTORY) return 0;
+    return gear_bonus(game.helm_slot, MINERS_HELM, 1, 1) + gear_bonus(game.helm_slot, SEEING_HELM, 0, -1);
+}
+
+bool player_levitating()
+{
+    return game.levitation || gear_bonus(game.boots_slot, WINGED_BOOTS, 1, 0);
+}
+
 uint8_t player_light_radius()
 {
     if(game.blindness) return 0;
 #if defined(ARDUROGUE2_SIM)
     if(sim::full_light()) return 6;
 #endif
-    int16_t radius = 1 + artifact_ring_bonus(RING_ILLUMINATION, 2, -1);
+    int16_t radius = 1 + artifact_ring_bonus(RING_ILLUMINATION, 2, -1) + helm_light_bonus();
     if(game.offhand_slot < INVENTORY) {
         const Item& item = game.inventory[game.offhand_slot];
         if(item.type == GLOWING_ORB || (is_fueled_light(item.type) && item.info))
@@ -113,7 +126,8 @@ static bool can_detect_monster(const Monster& monster, uint8_t index)
     if(!monster.type || game.blindness)
         return false;
     // A dose supplies reliable sight even while a cursed ring flickers.
-    if(game.see_invisible) return true;
+    if(game.see_invisible ||
+       (game.helm_slot < INVENTORY && gear_bonus(game.helm_slot, SEEING_HELM, 1, 0))) return true;
     int8_t sight = ring_bonus(RING_SEE_INVISIBLE);
     if(sight < 0 &&
        ((game.turns + index) & 1))
@@ -328,6 +342,7 @@ void start_new(uint16_t seed)
     game.weapon_slot = game.armor_slot = NONE;
     game.amulet_slot = game.offhand_slot = NONE;
     game.ring_slots[0] = game.ring_slots[1] = NONE;
+    game.helm_slot = game.boots_slot = NONE;
     game.inventory[0] = {TORCH, light_initial_fuel(TORCH)};
     game.offhand_slot = 0;
     make_floor();
@@ -364,6 +379,8 @@ void finish(uint8_t cause)
     session.end_cause = cause;
 }
 
+static void announce_ascent();
+
 void change_floor(int8_t delta)
 {
     cancel_study(false);
@@ -371,6 +388,25 @@ void change_floor(int8_t delta)
     game.floor = static_cast<uint8_t>(game.floor + delta);
     make_floor();
     status(F("You take the stairs."));
+    if(generation::cave_floor()) status(F("You enter a cavern."));
+    if(game.has_amulet) announce_ascent();
+}
+
+// Each stretch of the way up belongs to different hunters.
+__attribute__((noinline)) static void announce_ascent()
+{
+    const char PROGMEM* message;
+    switch(game.floor) {
+    case 14: message = F("The Lord's guard hunts you."); break;
+    case 12: message = F("You hear war drums."); break;
+    case 10: message = F("The dead are rising."); break;
+    case 8: message = F("Howls echo behind you."); break;
+    case 6: message = F("The walls crawl with legs."); break;
+    case 3: message = F("A rabble comes for your prize."); break;
+    case 0: message = F("A dragon guards the way out!"); break;
+    default: return;
+    }
+    status(message);
 }
 
 bool take_stairs()
@@ -410,10 +446,11 @@ void action()
        (is_equipment(game.inventory[session.repeat_slot].type) ||
         is_offhand(game.inventory[session.repeat_slot].type) ||
         is_ring(game.inventory[session.repeat_slot].type) ||
-        is_amulet(game.inventory[session.repeat_slot].type))) {
+        is_amulet(game.inventory[session.repeat_slot].type)) &&
+       !wielded_or_worn(session.repeat_slot)) {
         use_inventory(session.repeat_slot);
     } else {
-        session.repeat_slot = NONE;
+        if(!wielded_or_worn(session.repeat_slot)) session.repeat_slot = NONE;
         status(F("There is nothing here."));
         end_turn();
     }

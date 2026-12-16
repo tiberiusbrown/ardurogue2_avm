@@ -27,6 +27,13 @@ DropDisposition drop_disposition(uint8_t slot);
 bool take_stairs();
 void action();
 bool use_inventory(uint8_t slot, uint8_t target_slot = NONE);
+// The weapon, body armor, helm or boots in this pack slot are on. Using one
+// again removes it, but the repeat button never does.
+inline bool wielded_or_worn(uint8_t slot)
+{
+    return slot == game.weapon_slot || slot == game.armor_slot ||
+           slot == game.helm_slot || slot == game.boots_slot;
+}
 bool drop_inventory(uint8_t slot, bool discard = false);
 bool throw_potion(uint8_t slot, int8_t dx, int8_t dy);
 bool throw_or_shoot(uint8_t slot, int8_t dx, int8_t dy);

@@ -19,7 +19,7 @@ void arena() {
     game.run_seed=game.random_state=71; game.hp=game.max_hp=200;
     game.hunger=255; game.speed=1; game.level=30; game.mana=16;
     game.known_spells=ALL_SPELLS;
-    game.weapon_slot=game.armor_slot=game.amulet_slot=game.offhand_slot=NONE;
+    game.weapon_slot=game.armor_slot=game.amulet_slot=game.offhand_slot=game.helm_slot=game.boots_slot=NONE;
     game.ring_slots[0]=game.ring_slots[1]=NONE;
     game.inventory[18]={GLOWING_ORB,0}; game.offhand_slot=18;
     age_pet_leashes();

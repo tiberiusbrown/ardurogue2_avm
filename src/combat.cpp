@@ -35,23 +35,23 @@ static const MonsterInfo PROGMEM monster_table[] = {
     {MON_MEAN | MON_NATURAL_INVIS | MON_OPENER | MON_SEE_INVIS,
         screening_base(PHANTOM_STRENGTH, 6), screening_base(PHANTOM_DEXTERITY, 4),
         4, 1, screening_base(PHANTOM_HEALTH, 12), 7}, // phantom
-    {MON_MEAN | MON_OPENER, later_stat(7, LATE_STRENGTH_PERCENT), 4, 4, 3, later_stat(16, LATE_HEALTH_PERCENT), 8}, // orc
+    {MON_MEAN | MON_OPENER, later_stat(7, LATE_STRENGTH_PERCENT), 4, 4, 2, later_stat(16, LATE_HEALTH_PERCENT), 8}, // orc
     {MON_MEAN | MON_PARALYZE_HIT, later_stat(5, LATE_STRENGTH_PERCENT), 4, 4, 0, later_stat(12, LATE_HEALTH_PERCENT), 9}, // tarantula
-    {MON_MEAN | MON_OPENER, later_stat(8, LATE_STRENGTH_PERCENT), 4, 4, 2, later_stat(20, LATE_HEALTH_PERCENT), 11}, // hobgoblin
-    {MON_MEAN | MON_NOMOVE, later_stat(7, LATE_STRENGTH_PERCENT), 4, 4, 3, later_stat(20, LATE_HEALTH_PERCENT), 11}, // mimic
+    {MON_MEAN | MON_OPENER, later_stat(8, LATE_STRENGTH_PERCENT), 4, 4, 1, later_stat(20, LATE_HEALTH_PERCENT), 11}, // hobgoblin
+    {MON_MEAN | MON_NOMOVE, later_stat(7, LATE_STRENGTH_PERCENT), 4, 4, 2, later_stat(20, LATE_HEALTH_PERCENT), 11}, // mimic
     {MON_MEAN | MON_CONFUSE_HIT | MON_OPENER | MON_SEE_INVIS,
-        later_stat(9, LATE_STRENGTH_PERCENT), 4, 4, 3, later_stat(24, LATE_HEALTH_PERCENT), 14},                    // incubus
-    {MON_MEAN | MON_REGENS | MON_OPENER, later_stat(9, LATE_STRENGTH_PERCENT), 3, 3, 5, later_stat(32, LATE_HEALTH_PERCENT), 18}, // troll
+        later_stat(9, LATE_STRENGTH_PERCENT), 4, 4, 2, later_stat(24, LATE_HEALTH_PERCENT), 14},                    // incubus
+    {MON_MEAN | MON_REGENS | MON_OPENER, later_stat(9, LATE_STRENGTH_PERCENT), 3, 3, 3, later_stat(32, LATE_HEALTH_PERCENT), 18}, // troll
     {MON_MEAN, later_stat(7, LATE_STRENGTH_PERCENT), 6, 6, 1, later_stat(24, LATE_HEALTH_PERCENT), 18},            // griffin
-    {MON_MEAN | MON_FIRE_BREATH, later_stat(12, LATE_STRENGTH_PERCENT), 4, 4, 7, later_stat(48, LATE_HEALTH_PERCENT), 25}, // dragon
+    {MON_MEAN | MON_FIRE_BREATH, later_stat(12, LATE_STRENGTH_PERCENT), 4, 4, 5, later_stat(48, LATE_HEALTH_PERCENT), 25}, // dragon
     {MON_MEAN | MON_CONFUSE_HIT | MON_PARALYZE_HIT |
-         MON_OPENER | MON_SEE_INVIS, later_stat(10, LATE_STRENGTH_PERCENT), 6, 6, 3, later_stat(24, LATE_HEALTH_PERCENT), 35}, // angel
+         MON_OPENER | MON_SEE_INVIS, later_stat(10, LATE_STRENGTH_PERCENT), 6, 6, 2, later_stat(24, LATE_HEALTH_PERCENT), 35}, // angel
     {MON_MEAN | MON_REGENS | MON_POISON | MON_CONFUSE_HIT |
-         MON_PARALYZE_HIT | MON_SEE_INVIS, later_stat(16, LATE_STRENGTH_PERCENT), 6, 8, 7, later_stat(112, LATE_HEALTH_PERCENT), 90} // Lord
+         MON_PARALYZE_HIT | MON_SEE_INVIS, later_stat(16, LATE_STRENGTH_PERCENT), 6, 8, 5, later_stat(112, LATE_HEALTH_PERCENT), 90} // Lord
     ,{MON_SEE_INVIS, 4, 5, 3, 1, 14, 0}, // hound
     {MON_POISON, 4, 4, 4, 1, 18, 0}, // spider
     {MON_SEE_INVIS, 3, 4, 4, 0, 10, 0}, // wisp
-    {MON_OPENER, 7, 3, 7, 5, 36, 0}, // golem
+    {MON_OPENER, 7, 3, 7, 4, 36, 0}, // golem
     {MON_WANDERS, DOG_STRENGTH, DOG_DEXTERITY, DOG_SPEED, DOG_ARMOR, DOG_HEALTH, DOG_XP} // dog
 };
 
@@ -125,6 +125,14 @@ uint8_t monster_health(uint8_t type)
     if(type >= ORC && type <= LORD) value = static_cast<uint8_t>((value * BALANCE_VALUE("late-health-percent", LATE_HEALTH_PERCENT) + 99) / 100);
 #endif
     return value;
+}
+
+uint8_t monster_max_health(uint8_t type)
+{
+    uint8_t health = monster_health(type);
+    if(!game.has_amulet) return health;
+    uint8_t floor = BALANCE_VALUE("ascent-min-health", ASCENT_MIN_HEALTH);
+    return health < floor ? floor : health;
 }
 
 uint8_t monster_xp(uint8_t type)
@@ -241,10 +249,23 @@ void hurt_player(uint8_t damage, uint8_t cause)
     }
 }
 
+uint8_t equipped_type(uint8_t slot)
+{
+    return slot < INVENTORY ? game.inventory[slot].type : static_cast<uint8_t>(NO_ITEM);
+}
+
+// A fixed modifier of one worn item, inverted by its curse as listed.
+int8_t gear_bonus(uint8_t slot, uint8_t type, int8_t blessed, int8_t cursed)
+{
+    if(equipped_type(slot) != type) return 0;
+    return item_is_cursed(game.inventory[slot]) ? cursed : blessed;
+}
+
 uint8_t player_strength()
 {
     int16_t value = static_cast<int16_t>(game.strength) +
-        ring_bonus(RING_STRENGTH) - game.weakened;
+        ring_bonus(RING_STRENGTH) + gear_bonus(game.helm_slot, HORNED_HELM, 2, -2) -
+        game.weakened;
     if(value < 1) value = 1;
     if(value > 255) value = 255;
     return static_cast<uint8_t>(value);
@@ -256,38 +277,42 @@ uint8_t player_dexterity()
                              ring_bonus(RING_DEXTERITY));
 }
 
+static uint8_t aim_experience()
+{
+    return game.level ? (game.level - 1) / 3 : 0;
+}
+
 uint8_t player_accuracy()
 {
-    // Type supplies accuracy; enchantment affects damage rolls only.
-    uint8_t experience = game.level ? (game.level - 1) / 3 : 0;
-    uint8_t type = game.weapon_slot < INVENTORY ? game.inventory[game.weapon_slot].type : NO_ITEM;
     return clamp_combat_stat(static_cast<int16_t>(player_dexterity()) +
-                             experience + ring_bonus(RING_ATTACK) + weapon_definition(type).accuracy);
+                             aim_experience() + ring_bonus(RING_ATTACK));
 }
 
-uint8_t player_ranged_accuracy(uint8_t bow_type)
+uint8_t player_ranged_accuracy()
 {
-    uint8_t experience = game.level ? (game.level - 1) / 3 : 0;
-    return clamp_combat_stat(static_cast<int16_t>(player_dexterity()) + experience +
-                            ring_bonus(RING_ATTACK) + artifact_ring_bonus(RING_HUNT, 8, -6) + ranged_weapon_definition(bow_type).accuracy);
+    return clamp_combat_stat(static_cast<int16_t>(player_accuracy()) +
+                             artifact_ring_bonus(RING_HUNT, 8, -6));
 }
 
-uint8_t player_armor_rating()
+__attribute__((noinline)) uint8_t player_dodge()
 {
-    uint8_t rating = game.armor_slot < INVENTORY
-        ? armor_definition(game.inventory[game.armor_slot].type).rating : 0;
-    if(game.offhand_slot < INVENTORY) rating += shield_rating(game.inventory[game.offhand_slot].type);
-    return effective_armor_rating(rating, ring_bonus(RING_PROTECTION));
+    int16_t value = player_dexterity() + gear_bonus(game.boots_slot, WINGED_BOOTS, 0, -3);
+    const uint8_t slots[] = {game.armor_slot, game.offhand_slot, game.helm_slot, game.boots_slot};
+    for(uint8_t slot : slots)
+        if(slot < INVENTORY) value += gear_definition(game.inventory[slot].type).dodge;
+    return clamp_combat_stat(value);
 }
 
-int8_t player_armor_enchant()
+__attribute__((noinline)) uint8_t player_defense()
 {
-    int8_t enchant = game.armor_slot < INVENTORY && is_armor(game.inventory[game.armor_slot].type)
-        ? equipment_enchant(game.inventory[game.armor_slot]) : 0;
-    if(game.offhand_slot < INVENTORY && is_shield(game.inventory[game.offhand_slot].type))
-        enchant += equipment_enchant(game.inventory[game.offhand_slot]);
-    return enchant < -MAX_EQUIPMENT_ENCHANT ? -MAX_EQUIPMENT_ENCHANT :
-        enchant > MAX_EQUIPMENT_ENCHANT ? MAX_EQUIPMENT_ENCHANT : enchant;
+    int16_t value = ring_bonus(RING_PROTECTION) + weapon_parry(equipped_type(game.weapon_slot));
+    const uint8_t slots[] = {game.armor_slot, game.offhand_slot, game.helm_slot, game.boots_slot};
+    for(uint8_t slot : slots) {
+        if(slot >= INVENTORY) continue;
+        const Item& item = game.inventory[slot];
+        value += gear_definition(item.type).defense + equipment_enchant(item);
+    }
+    return value < 0 ? 0 : value > 255 ? 255 : static_cast<uint8_t>(value);
 }
 
 void player_take_magic_damage(uint8_t damage, uint8_t power, uint8_t cause)
@@ -549,13 +574,17 @@ __attribute__((noinline)) static bool monster_melee(uint8_t index)
     sim::DamageScope damage_source(sim::Cause::Monster, monster.type);
 #endif
     SIM_EVENT(sim::EventKind::MonsterAttack, index, monster.type);
-    if(physical_attack_hits(info.dexterity, player_dexterity())) {
+    if(physical_attack_hits(info.dexterity, player_dodge())) {
         SIM_EVENT(sim::EventKind::MonsterHit, index, monster.type);
-        uint8_t raw = static_cast<uint8_t>(info.strength + roll(3));
+        uint8_t strength = info.strength;
+        if(game.has_amulet) {
+            uint8_t enraged = BALANCE_VALUE("ascent-min-strength", ASCENT_MIN_STRENGTH);
+            if(strength < enraged) strength = enraged;
+        }
+        uint8_t raw = static_cast<uint8_t>(strength + roll(3));
         if(monster_effect(monster, MON_WEAKENED))
             raw = static_cast<uint8_t>((raw + 1) / 2);
-        uint8_t damage = physical_damage_after_armor(raw,
-            armor_absorption(player_armor_rating(), player_armor_enchant()));
+        uint8_t damage = physical_damage_after_defense(raw, player_defense());
         melee_damage = damage && game.hp;
         hurt_player(damage, monster.type);
         status_capitalize();
@@ -603,7 +632,9 @@ __attribute__((noinline)) static bool monster_melee(uint8_t index)
 
 __attribute__((noinline)) bool monster_detects_player(const Monster& monster, uint16_t flags)
 {
-    if(!(flags & MON_MEAN) || (flags & MON_NOMOVE) ||
+    // The beasts that serve as companions hunt whoever carries the amulet.
+    const bool hunter = game.has_amulet && monster.type >= HOUND && monster.type <= GOLEM;
+    if((!(flags & MON_MEAN) && !hunter) || (flags & MON_NOMOVE) ||
        (player_is_invisible() && !(flags & MON_SEE_INVIS))) return false;
     uint8_t illumination=player_light_radius();
     // Blindness hides the player's view; it does not extinguish worn sources.
@@ -613,7 +644,7 @@ __attribute__((noinline)) bool monster_detects_player(const Monster& monster, ui
         else
 #endif
         {
-            int16_t light=1+artifact_ring_bonus(RING_ILLUMINATION,2,-1);
+            int16_t light=1+artifact_ring_bonus(RING_ILLUMINATION,2,-1)+helm_light_bonus();
             if(game.offhand_slot<INVENTORY) {
                 auto item=game.inventory[game.offhand_slot];
                 if(item.type==GLOWING_ORB || (is_fueled_light(item.type) && item.info)) light+=light_bonus(item.type);
@@ -624,6 +655,7 @@ __attribute__((noinline)) bool monster_detects_player(const Monster& monster, ui
         }
     }
     uint8_t radius = static_cast<uint8_t>(illumination + 1);
+    if(equipped_type(game.boots_slot) == SOFT_BOOTS) radius = radius > 2 ? radius - 2 : 0;
     if(radius < 2) radius = 2;
     // Supernatural sensing and major late enemies retain useful dark awareness.
     uint8_t minimum = monster.type == LORD ? 6 : monster.type == DRAGON ? 4 :
@@ -702,7 +734,7 @@ __attribute__((noinline)) static void finish_monster_turn(uint8_t index)
 {
     Monster& monster = game.monsters[index];
     if(!monster.type) return;
-    uint8_t maximum = (monster.type == TROLL || monster.type == LORD) ? monster_health(monster.type) : 0;
+    uint8_t maximum = (monster.type == TROLL || monster.type == LORD) ? monster_max_health(monster.type) : 0;
     if(monster.hp < maximum && roll(8) == 0) {
         uint16_t healed = static_cast<uint16_t>(monster.hp) + 3;
         monster.hp = healed > maximum ? maximum :
@@ -797,7 +829,8 @@ static void enemy_turn(uint8_t player_speed)
 
 uint8_t player_speed_cost()
 {
-    int16_t cost = static_cast<int16_t>(game.speed) - amulet_bonus(AMULET_SPEED);
+    int16_t cost = static_cast<int16_t>(game.speed) - amulet_bonus(AMULET_SPEED) -
+        gear_bonus(game.boots_slot, SPEED_BOOTS, 1, -1);
     if(game.amulet_slot < INVENTORY &&
        (game.inventory[game.amulet_slot].type == AMULET_PHOENIX_HEART ||
         game.inventory[game.amulet_slot].type == AMULET_HEART_OF_GIANT) &&
@@ -914,18 +947,45 @@ void defeat_monster(uint8_t index)
 }
 
 // Compute rolls in a shallow frame; none of these temporaries survive messages,
-// resurrection, splash or knockback. Bit 8 marks a heavy hit; zero is a miss.
+// resurrection, splash or knockback. Zero is a miss; the low byte is damage.
+constexpr uint16_t MELEE_HIT = 0x100, MELEE_KNOCKBACK = 0x200, MELEE_TWICE = 0x400;
 __attribute__((noinline)) static uint16_t melee_damage(uint8_t index, uint8_t type)
 {
     const Monster& target = game.monsters[index];
-    if(!physical_attack_hits(player_accuracy(), monster_dexterity(target.type))) return 0;
-    WeaponDefinition weapon = weapon_definition(type);
-    uint8_t raw = physical_raw_damage(weapon_damage_roll(weapon.minimum_damage,
-        weapon.maximum_damage, is_weapon(type) ? equipment_enchant(game.inventory[game.weapon_slot]) : 0),
-        player_strength());
-    uint8_t damage = physical_damage_after_armor(raw, armor_absorption(monster_armor(target.type), 0));
-    if(type == HAMMER_OF_RUIN && !roll(3)) return 256u | saturating_double(damage);
-    return damage;
+    const uint8_t aim = player_accuracy(), dodge = monster_dexterity(target.type);
+    const uint8_t defense = weapon_crushes(type) ? 0 : monster_armor(target.type);
+    const WeaponDefinition weapon = weapon_definition(type);
+    const int8_t enchant = type ? equipment_enchant(game.inventory[game.weapon_slot]) : 0;
+    uint16_t total = 0;
+    uint8_t hits = 0;
+    for(uint8_t strike = weapon_strikes_twice(type) ? 2 : 1; strike; --strike) {
+        if(!physical_attack_hits(aim, dodge)) continue;
+        ++hits;
+        total += physical_damage_after_defense(physical_raw_damage(weapon_damage_roll(
+            weapon.minimum_damage, weapon.maximum_damage), player_strength(), enchant), defense);
+    }
+    if(!hits) return 0;
+    uint16_t result = MELEE_HIT | (total > 255 ? 255 : total);
+    if(hits > 1) result |= MELEE_TWICE;
+    if(type == HAMMER_OF_RUIN && !roll(3)) result |= MELEE_KNOCKBACK;
+    return result;
+}
+
+// The two-handed sword also strikes every other hostile monster beside you.
+__attribute__((noinline)) static void sweep_attack(uint8_t primary, uint8_t type)
+{
+    for(uint8_t i = 0; i < HOSTILE_MONSTERS && !session.ended; ++i) {
+        Monster& other = game.monsters[i];
+        if(i == primary || !other.type || distance(game.player, other.pos) != 1 ||
+           monster_passive(other)) continue;
+        uint16_t result = melee_damage(i, type);
+        if(!result) continue;
+        SIM_EVENT(sim::EventKind::PlayerAttack, i, other.type);
+        other.state |= MON_AGGRO;
+        status(F("Your sweep hits"));
+        status(other, '.');
+        damage_monster(i, static_cast<uint8_t>(result), true);
+    }
 }
 
 __attribute__((noinline)) static bool apply_monster_attack(uint8_t index)
@@ -943,28 +1003,31 @@ __attribute__((noinline)) static bool apply_monster_attack(uint8_t index)
     int8_t dx = origin.x == game.player.x ? 0 : origin.x > game.player.x ? 1 : -1;
     int8_t dy = origin.y == game.player.y ? 0 : origin.y > game.player.y ? 1 : -1;
     uint16_t result = melee_damage(index, type);
+    bool moved = false;
     if(!result) {
         status(F("You miss"));
         status(target, '.');
-        return false;
+    } else {
+        damage_monster(index, static_cast<uint8_t>(result), true);
+        if(target.type) {
+            status(F("You hit"));
+            if(result & MELEE_TWICE) {
+                status(target);
+                status(F("twice."));
+            } else status(target, '.');
+            if(result & MELEE_KNOCKBACK) moved = force_monster_move(index, dx, dy);
+        }
     }
-    bool moved = false;
-    bool heavy = result > 255;
-    uint8_t damage = static_cast<uint8_t>(result);
-    damage_monster(index, damage, true);
-    if(target.type) {
-        status(F("You hit"));
-        status(target, '.');
-        if(heavy) moved = force_monster_move(index, dx, dy);
-    }
+    if(weapon_sweeps(type)) sweep_attack(index, type);
+    if(!result) return false;
     // Primary resolution, splash/monster knockback, life drain, then weapon costs.
     // Splash bypasses melee resolution, so it cannot recurse into weapon effects.
     if(type == STORMBRINGER) {
         for(uint8_t i = 0; i < MONSTERS; ++i) {
             const Monster& other = game.monsters[i];
             if(i == index || !other.type || !other.hp || distance(origin, other.pos) != 1) continue;
-            uint8_t splash = physical_damage_after_armor(static_cast<uint8_t>(3 + roll(4)),
-                armor_absorption(monster_armor(other.type), 0));
+            uint8_t splash = physical_damage_after_defense(static_cast<uint8_t>(3 + roll(4)),
+                monster_armor(other.type));
             SIM_EVENT(sim::EventKind::PlayerAttack, i, other.type);
             damage_monster(i, splash, true);
         }
@@ -985,7 +1048,7 @@ __attribute__((noinline)) static bool apply_monster_attack(uint8_t index)
 #endif
     if(type == STORMBRINGER && (cursed || roll(16) == 0)) {
         hurt_player(cursed ? static_cast<uint8_t>(1 + roll(2)) : 1, CAUSE_STORMBRINGER);
-        status_capitalize(); status(game.inventory[slot]); status(F("drinks your life!"));
+        status_capitalize(); status_bare(game.inventory[slot]); status(F("drinks your life!"));
     } else if(type == GLASS_SWORD) {
         bool shattered = cursed ? roll(16) == 0 :
             static_cast<uint8_t>(next_random(game.random_state)) == 0;
@@ -1049,6 +1112,16 @@ __attribute__((noinline)) static bool apply_move(int8_t dx, int8_t dy, uint8_t& 
         attack_monster(monster);
         return !session.ended;
     }
+    // A spear strikes a foe two squares ahead instead of stepping toward it.
+    if(weapon_reaches(equipped_type(game.weapon_slot)) && !wall_at(x + dx, y + dy)) {
+        Position beyond = {static_cast<uint8_t>(x + dx), static_cast<uint8_t>(y + dy)};
+        uint8_t target = monster_at(beyond);
+        if(target != NONE && !friendly_slot(target) && !monster_passive(game.monsters[target]) &&
+           player_can_see_monster(target)) {
+            attack_monster(target);
+            return !session.ended;
+        }
+    }
     game.player = destination;
     return true;
 }
@@ -1093,7 +1166,7 @@ void apply_monster_potion(uint8_t type, uint8_t index)
     Monster& target = game.monsters[index];
     SIM_EVENT(sim::EventKind::PlayerAttack, index, target.type);
     target.state |= MON_AGGRO;
-    uint8_t maximum = monster_health(target.type);
+    uint8_t maximum = monster_max_health(target.type);
     switch(type) {
     case POTION_EXTRA_HEALING: {
         uint16_t hp = static_cast<uint16_t>(target.hp) + extra_healing_amount(maximum);

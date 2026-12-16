@@ -16,7 +16,7 @@ void arena(uint16_t seed=71) {
     game.player={20,15}; game.up={2,2}; game.down={40,25};
     game.random_state=game.run_seed=seed; game.hp=game.max_hp=200;
     game.level=1; game.hunger=255; game.speed=1; game.mana=16; game.known_spells=ALL_SPELLS;
-    game.weapon_slot=game.armor_slot=game.amulet_slot=game.offhand_slot=NONE;
+    game.weapon_slot=game.armor_slot=game.amulet_slot=game.offhand_slot=game.helm_slot=game.boots_slot=NONE;
     game.ring_slots[0]=game.ring_slots[1]=NONE;
     game.inventory[18]={GLOWING_ORB,0}; game.offhand_slot=18;
     game.inventory[19]={AMULET_BRILLIANCE,1}; game.amulet_slot=19;

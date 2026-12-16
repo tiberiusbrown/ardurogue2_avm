@@ -20,7 +20,7 @@ bool provokes_passive_dog(uint8_t index) {
     return index < MONSTERS && game.monsters[index].type == DOG && monster_passive(game.monsters[index]);
 }
 bool equipped(int s) { return s == game.weapon_slot || s == game.armor_slot ||
-    s == game.offhand_slot || s == game.amulet_slot || s == game.ring_slots[0] || s == game.ring_slots[1]; }
+    s == game.helm_slot || s == game.boots_slot || s == game.offhand_slot || s == game.amulet_slot || s == game.ring_slots[0] || s == game.ring_slots[1]; }
 Action use(int s, const char* goal, int target = NONE) {
     Action a; a.kind = ActionKind::Use; a.slot = static_cast<uint8_t>(s);
     a.target = static_cast<uint8_t>(target); a.goal = goal; return a;
@@ -153,16 +153,32 @@ int equipment_score(Item i) {
     if(!i.type || item_is_cursed(i)) return 0;
     if(is_weapon(i.type)) {
         auto w = weapon_definition(i.type);
-        int score = 5 * (w.minimum_damage+w.maximum_damage) + 3*w.accuracy + 3*equipment_enchant(i);
-        if(i.type == STORMBRINGER) score += 10; // Splash, less the life cost.
-        if(i.type == HAMMER_OF_RUIN) score += 18; // Heavy hits and control.
+        // Expected damage of one attack against a typical target of this depth.
+        const int defense = weapon_crushes(i.type) ? 0 : game.floor < 5 ? 1 : 3;
+        const int swing = std::max(2, int(w.minimum_damage) + w.maximum_damage +
+            2*(equipment_enchant(i) + strength_damage_bonus(player_strength()) - defense));
+        int score = 5 * swing * (weapon_strikes_twice(i.type) ? 2 : 1) + 12*weapon_parry(i.type);
+        if(weapon_reaches(i.type)) score += 12; // The first strike at range.
+        if(weapon_sweeps(i.type)) score -= 8; // Crowd damage, but no shield.
+        if(i.type == STORMBRINGER) score += 14; // Splash, less the life cost.
+        if(i.type == HAMMER_OF_RUIN) score += 8; // Control.
         if(i.type == GLASS_SWORD) score -= 4; // Keep a fallback when it breaks.
         return score;
     }
-    if(is_armor(i.type)) {
-        int score = 15*armor_definition(i.type).rating + 3*equipment_enchant(i);
-        if(i.type == DRAGONHIDE) score += game.floor >= 11 ? 45 : 20;
-        return score;
+    if(is_worn(i.type)) {
+        const auto gear = gear_definition(i.type);
+        int score = 15*(gear.defense + equipment_enchant(i)) + 6*gear.dodge;
+        switch(i.type) {
+        case DRAGONHIDE: score += game.floor >= 11 ? 45 : 20; break;
+        case MINERS_HELM: score += 15; break;
+        case HORNED_HELM: score += 45; break;
+        case SEEING_HELM: score += 40; break;
+        case SOFT_BOOTS: score += 8; break;
+        case SPEED_BOOTS: score += 140; break;
+        case WINGED_BOOTS: score += 45; break;
+        default: break;
+        }
+        return std::max(1, score);
     }
     if(is_light(i.type)) {
         if(is_fueled_light(i.type) && !i.info) return 0;
@@ -174,7 +190,8 @@ int equipment_score(Item i) {
     if(is_shield(i.type)) {
         int sight = sim::full_light() ? 6 : 1 + artifact_ring_bonus(RING_ILLUMINATION, 2, -1) +
             (game.amulet_slot < INVENTORY && game.inventory[game.amulet_slot].type == AMULET_BRILLIANCE ? 3 : 0);
-        return (sight >= 3 ? 65 : 0) + 15*shield_rating(i.type) + 3*equipment_enchant(i);
+        return (sight >= 3 ? 65 : 0) + 15*(gear_definition(i.type).defense + equipment_enchant(i)) +
+            6*gear_definition(i.type).dodge;
     }
     int n = item_value(i);
     switch(i.type) {
@@ -225,7 +242,7 @@ int glass_fallback() {
 int bow_score(Item i) {
     if(!is_bow(i.type) || item_is_cursed(i)) return 0;
     auto w=ranged_weapon_definition(i.type);
-    return 5*(w.minimum_damage+w.maximum_damage)+3*w.accuracy+2*w.range+3*equipment_enchant(i);
+    return 5*(w.minimum_damage+w.maximum_damage)+2*w.range+10*equipment_enchant(i);
 }
 int best_bow() {
     int best=NONE;
@@ -237,8 +254,14 @@ bool upgrade(Item i) {
     if(!equipment_score(i)) return false;
     int s = NONE;
     if(is_bow(i.type)) return false;
+    // Refused equips would repeat forever.
+    if(weapon_sweeps(i.type) && is_shield(equipped_type(game.offhand_slot)) &&
+       item_is_cursed(game.inventory[game.offhand_slot])) return false;
+    if(is_shield(i.type) && weapon_sweeps(equipped_type(game.weapon_slot))) return false;
     if(is_weapon(i.type)) s = bow_equipped() ? best_melee() : game.weapon_slot;
     else if(is_armor(i.type)) s = game.armor_slot;
+    else if(is_helm(i.type)) s = game.helm_slot;
+    else if(is_boots(i.type)) s = game.boots_slot;
     else if(is_offhand(i.type)) s = game.offhand_slot;
     else if(is_amulet(i.type)) s = game.amulet_slot;
     else if(is_ring(i.type)) {
@@ -273,8 +296,9 @@ int value(Item i) {
         // otherwise a useful book and reserve candle can replace each other.
         return reserve < 600 ? std::min(100+equipment_score(i),120+equipment_score(i)/2) : 0;
     }
-    if(is_equipment(i.type) || is_ring(i.type) || is_amulet(i.type))
+    if(is_equipment(i.type) || is_worn(i.type) || is_ring(i.type) || is_amulet(i.type))
         return upgrade(i) ? 100+equipment_score(i) : 0;
+    if(is_relic(i.type)) return 260;
     if(is_wand(i.type)) {
         if(wand_afflicted(i) || !wand_charges(i)) return 0;
         switch(i.type) {
@@ -412,7 +436,8 @@ bool hostile(const Monster& m) {
 // A deliberately rough danger preference, not a roll or a combat simulation.
 int offensive_pressure(const Monster& m) {
     auto info = monster_info(m.type);
-    int pressure = std::max(1,int(info.strength)+1-player_armor_rating()/2);
+    const int strength = game.has_amulet ? std::max<int>(info.strength, ASCENT_MIN_STRENGTH) : info.strength;
+    int pressure = std::max(1,strength+1-player_defense()*2/3);
     if(monster_effect(m,MON_WEAKENED)) pressure = (pressure+1)/2;
     if(info.flags & MON_FIRE_BREATH) pressure += player_fire_effect() > 0 ? 0 : player_fire_effect() < 0 ? 8 : 4;
     if((info.flags & MON_PARALYZE_HIT) && amulet_bonus(AMULET_IRONBLOOD) <= 0) pressure += 2;
@@ -427,11 +452,11 @@ int estimated_damage(Item weapon, uint8_t target, bool ranged) {
     int low,high;
     if(ranged) { auto w=ranged_weapon_definition(weapon.type); low=w.minimum_damage; high=w.maximum_damage; }
     else { auto w=weapon_definition(weapon.type); low=w.minimum_damage; high=w.maximum_damage; }
-    int mean=(low+high)*2 + equipment_enchant(weapon); // quarters of HP
+    int mean=(low+high)*2 + 4*equipment_enchant(weapon); // quarters of HP
+    const int defense = !ranged && weapon_crushes(weapon.type) ? 0 : monster_armor(target);
     int damage = std::max(4,mean+4*strength_damage_bonus(player_strength()) +
-        (ranged ? 4*artifact_ring_bonus(RING_HUNT, 6, -4) : 0) -3*monster_armor(target));
-    if(!ranged && weapon.type == HAMMER_OF_RUIN) damage += damage/3;
-    return damage;
+        (ranged ? 4*artifact_ring_bonus(RING_HUNT, 6, -4) : 0) -4*defense);
+    return !ranged && weapon_strikes_twice(weapon.type) ? damage*2 : damage;
 }
 bool bow_opportunity(Action& choice, int bow) {
     if(game.weapon_slot != bow && game.weapon_slot < INVENTORY && item_is_cursed(game.inventory[game.weapon_slot])) return false;
@@ -454,8 +479,8 @@ bool bow_opportunity(Action& choice, int bow) {
         int approach=controlled(m) || (monster_flags(m.type)&MON_NOMOVE) ? 0 : (budget+enemy_speed-1)/enemy_speed;
         if(!ready && ray.steps < 2*approach+2) continue;
         if(ray.steps<=2 && melee!=NONE && damage<melee_damage) continue;
-        int accuracy=player_ranged_accuracy(game.inventory[bow].type);
-        int expected=damage*(2*accuracy+1)/(2*accuracy+monster_dexterity(m.type)+1);
+        int accuracy=player_ranged_accuracy();
+        int expected=damage*hit_percent(static_cast<uint8_t>(accuracy),monster_dexterity(m.type))/100;
         // Armor can make a shot little more than a provocation (notably Dragons).
         // Reserve that shot for a likely finishing blow, rather than wasting a swap.
         if(expected<8 && 4*m.hp>expected) continue;
@@ -942,6 +967,33 @@ Action OmniscientAgent::plan_action(const DecisionContext& context) {
         for(const Monster& m:game.monsters) if(m.type && distance(m.pos,game.player)<=2 &&
             ((monster_flags(m.type)&MON_NATURAL_INVIS) || monster_effect(m,MON_INVISIBLE)))
             return use(sight,"temporary sight against invisible contact");
+    int blood = find(TITANS_BLOOD);
+    if(blood >= 0) return use(blood,"permanent stat improvement");
+    int elixir = find(ELIXIR_OF_LIFE);
+    if(elixir >= 0 && (game.hp*100 <= player_max_hp()*60 || game.weakened || game.floor >= 13))
+        return use(elixir,"restore everything and gain health");
+    {
+        int visible = 0;
+        for(const Monster& m:game.monsters) if(m.type && hostile(m) && distance(m.pos,game.player)<=4 && can_see(m.pos)) ++visible;
+        const bool cornered = visible && danger().emergency;
+        int relic = find(SCROLL_ANNIHILATION);
+        if(relic >= 0 && (visible >= 3 || cornered)) return use(relic,"destroy visible threats");
+        relic = find(SCROLL_STASIS);
+        if(relic >= 0 && cornered) return use(relic,"freeze the threats");
+        relic = find(WAND_STORMS);
+        if(relic >= 0 && (visible >= 3 || cornered)) {
+            Action a; a.kind=ActionKind::Wand; a.slot=static_cast<uint8_t>(relic); a.goal="storm the visible threats"; return a;
+        }
+        relic = find(WAND_DEATH);
+        if(relic >= 0) for(int d=0;d<4;++d) {
+            auto ray = scan_ray(game.player,dxs[d],dys[d],6);
+            if(ray.monster == NONE || friendly_slot(ray.monster) || provokes_passive_dog(ray.monster)) continue;
+            const Monster& m = game.monsters[ray.monster];
+            if(monster_rank(m.type) < TROLL || !can_see(m.pos)) continue;
+            Action a; a.kind=ActionKind::Wand; a.slot=static_cast<uint8_t>(relic);
+            a.dx=dxs[d]; a.dy=dys[d]; a.goal="slay a dangerous monster"; a.destination=m.pos; return a;
+        }
+    }
     int restoration = find(POTION_RESTORE_VITALITY);
     if(restoration >= 0 && (game.vamp_drain || game.weakened)) return use(restoration,"restore drained vitality");
     if((game.confused || game.slowed) && find(POTION_EXTRA_HEALING)>=0) return use(find(POTION_EXTRA_HEALING),"clear harmful statuses with extra healing");
@@ -1082,10 +1134,15 @@ Action OmniscientAgent::plan_action(const DecisionContext& context) {
            item_value(game.inventory[game.amulet_slot]) < 3) target = game.amulet_slot;
         for(uint8_t s : game.ring_slots) if(target < 0 && s < inventory_capacity() &&
             game.inventory[s].type == RING_PROTECTION && item_value(game.inventory[s]) < 6) target = s;
-        if(target < 0 && game.armor_slot < INVENTORY && equipment_enchant(game.inventory[game.armor_slot]) < 5)
-            target = game.armor_slot;
-        if(target < 0 && game.weapon_slot < INVENTORY && equipment_enchant(game.inventory[game.weapon_slot]) < 5)
+        if(target < 0 && game.weapon_slot < INVENTORY &&
+           equipment_enchant(game.inventory[game.weapon_slot]) < MAX_EQUIPMENT_ENCHANT)
             target = game.weapon_slot;
+        if(target < 0 && game.armor_slot < INVENTORY &&
+           equipment_enchant(game.inventory[game.armor_slot]) < MAX_EQUIPMENT_ENCHANT)
+            target = game.armor_slot;
+        if(target < 0 && is_shield(equipped_type(game.offhand_slot)) &&
+           equipment_enchant(game.inventory[game.offhand_slot]) < MAX_EQUIPMENT_ENCHANT)
+            target = game.offhand_slot;
         if(target >= 0) return use(enchant,"enchant equipment",target);
     }
 

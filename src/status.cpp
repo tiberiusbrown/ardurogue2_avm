@@ -86,6 +86,28 @@ __attribute__((noinline)) int16_t status_word_width(Pointer word, bool capitaliz
     return width;
 }
 
+#if defined(__AVM__)
+// Flash reads are slow one character at a time, so program-space words are
+// copied once and measured by the text renderer in one call. A word too long
+// for the buffer is measured in place.
+__attribute__((noinline)) int16_t status_word_width(const char AVM_PROGMEM* word, bool capitalize,
+                                                    char suffix, uint16_t& length)
+{
+    char copy[18];
+    constexpr uint8_t LONGEST = sizeof copy - 2; // room for the suffix and NUL
+    strncpy_P(copy, word, LONGEST + 1);
+    uint8_t n = 0;
+    while(n <= LONGEST && copy[n] && copy[n] != ' ') ++n;
+    if(n > LONGEST)
+        return status_word_width<const char AVM_PROGMEM*>(word, capitalize, suffix, length);
+    length = n;
+    if(capitalize) copy[0] = capitalized(copy[0]);
+    copy[n] = suffix;
+    copy[n + 1] = 0;
+    return static_cast<int16_t>(avm_text_width(copy));
+}
+#endif
+
 template<typename Pointer>
 __attribute__((noinline)) Pointer draw_status_word(Pointer word, bool capitalize,
                                                   char suffix, uint8_t& x, uint8_t y, uint16_t length)
@@ -145,10 +167,13 @@ void status_final_words(const char AVM_PROGMEM* words, char suffix)
 {
     while(*words == ' ') ++words;
     while(*words) {
-        const char AVM_PROGMEM* next = words;
-        while(*next && *next != ' ') ++next;
-        while(*next == ' ') ++next;
-        if(!*next) status_suffix(suffix);
+#if defined(__AVM__)
+        const char AVM_PROGMEM* next = strchr_P(words, ' ');
+#else
+        const char* next = strchr(words, ' ');
+#endif
+        if(next) while(*next == ' ') ++next;
+        if(!next || !*next) status_suffix(suffix);
         words = status_word(words);
         if(!words) return;
     }
@@ -282,6 +307,15 @@ struct BufferedItemText {
     void final_word(const char AVM_PROGMEM* words, char) { word(words); }
     void final_bonus(int8_t value, char) { bonus(value); }
     void final_number(uint8_t value, char) { number(value); }
+    void ram_words(const char* words)
+    {
+        if(length) append(F(" "));
+        while(*words && length < ITEM_TEXT_CAPACITY - 1)
+            out[length++] = *words++;
+        out[length] = 0;
+    }
+    static constexpr bool spells_curse = false;
+    static constexpr bool shows_numbers = true;
 };
 
 struct DrawItemText {
@@ -326,6 +360,14 @@ struct DrawItemText {
     void final_word(const char AVM_PROGMEM* words, char) { word(words); }
     void final_bonus(int8_t value, char) { bonus(value); }
     void final_number(uint8_t value, char) { number(value); }
+    void ram_words(const char* words)
+    {
+        space();
+        x = avm_draw_text(x, y, words).x;
+    }
+    // The inventory marks a curse with "!" in the indent.
+    static constexpr bool spells_curse = false;
+    static constexpr bool shows_numbers = true;
 };
 
 enum ItemTextStyle : uint8_t { STATUS_ITEM, INVENTORY_ITEM, PROMPT_ITEM, PLURAL_ITEM };
@@ -358,6 +400,10 @@ struct StatusItemText {
         status_suffix(suffix);
         bonus(value);
     }
+    void ram_words(const char* words) { status_words(words); }
+    static constexpr bool spells_curse = true;
+    // Off for narration such as a light going out.
+    bool shows_numbers = true;
     void final_number(uint8_t value, char suffix)
     {
         status_suffix(suffix);
@@ -388,6 +434,22 @@ __attribute__((noinline)) const char AVM_PROGMEM* equipment_name(uint8_t type)
     case CHAIN_MAIL: return F("chain mail");
     case SPLINT_MAIL: return F("splint mail");
     case PLATE_MAIL: return F("plate mail");
+    case LEATHER_CAP: return F("leather cap");
+    case IRON_HELM: return F("iron helm");
+    case MINERS_HELM: return F("miner's helm");
+    case HORNED_HELM: return F("Horned Helm");
+    case SEEING_HELM: return F("Helm of Seeing");
+    case LEATHER_BOOTS: return F("leather boots");
+    case IRON_BOOTS: return F("iron boots");
+    case SOFT_BOOTS: return F("soft boots");
+    case SPEED_BOOTS: return F("Boots of Speed");
+    case WINGED_BOOTS: return F("Winged Boots");
+    case ELIXIR_OF_LIFE: return F("Elixir of Life");
+    case TITANS_BLOOD: return F("Titan's Blood");
+    case SCROLL_ANNIHILATION: return F("Scroll of Annihilation");
+    case SCROLL_STASIS: return F("Scroll of Stasis");
+    case WAND_DEATH: return F("Wand of Death");
+    case WAND_STORMS: return F("Wand of Storms");
     case STORMBRINGER: return F("Stormbringer");
     case GLASS_SWORD: return F("Glass Sword");
     case HAMMER_OF_RUIN: return F("Hammer of Ruin");
@@ -401,7 +463,7 @@ template<typename Output>
 __attribute__((noinline)) void emit_amulet(Item item, ItemTextStyle style, Output& text, char suffix)
 {
     bool known = item_type_identified(item.type);
-    bool cursed = item_is_identified(item) && item_is_cursed(item);
+    bool cursed = Output::spells_curse && item_is_identified(item) && item_is_cursed(item);
     const char AVM_PROGMEM* first_word = known
         ? (is_artifact(item.type) ? amulet_name(item.type) : F("amulet"))
         : jewel_descriptors[item_appearance(item.type)];
@@ -422,29 +484,97 @@ __attribute__((noinline)) void emit_amulet(Item item, ItemTextStyle style, Outpu
     return;
 }
 
+// Longest: "(+1 speed +1 dodge)." and its terminator.
+constexpr uint8_t GEAR_NUMBERS_CAPACITY = 22;
+
+// The numbers that matter on identified gear and lights: "(3-6)" is a weapon's
+// damage, "(4 def +1 dodge)" what worn gear or a shield adds, "(+2 light)" a
+// light's reach. They follow the combat rules.
+__attribute__((noinline)) void format_gear_numbers(Item item, char (&out)[GEAR_NUMBERS_CAPACITY], char suffix)
+{
+    const uint8_t type = item.type;
+    if(is_light(type)) {
+        snprintf_P(out, sizeof out, F("(+%u light)%c"), light_bonus(type), suffix);
+        return;
+    }
+    const bool cursed = item_is_cursed(item);
+    const int8_t enchant = equipment_enchant(item);
+    if(is_weapon(type)) {
+        const WeaponDefinition roll = shown_damage(type, enchant);
+        snprintf_P(out, sizeof out, weapon_parry(type) ? F("(%u-%u +1 def)%c") : F("(%u-%u)%c"),
+                   roll.minimum_damage, roll.maximum_damage, suffix);
+        return;
+    }
+    const GearDefinition gear = gear_definition(type);
+    const int8_t defense = static_cast<int8_t>(gear.defense + enchant);
+    const int8_t dodge = type == WINGED_BOOTS && cursed ? -2 : gear.dodge;
+    const char AVM_PROGMEM* extra = nullptr;
+    int8_t amount = 0;
+    switch(type) {
+    case MINERS_HELM: extra = F("%+d light"); amount = 1; break;
+    case SEEING_HELM: if(cursed) { extra = F("%+d light"); amount = -1; } break;
+    case HORNED_HELM: extra = F("%+d str"); amount = cursed ? -2 : 2; break;
+    case SPEED_BOOTS: extra = F("%+d speed"); amount = cursed ? -1 : 1; break;
+    default: break;
+    }
+    uint8_t length = 0;
+    const auto add = [&](const char AVM_PROGMEM* format, int8_t value) {
+        out[length] = length ? ' ' : '(';
+        ++length;
+        length = static_cast<uint8_t>(length + snprintf_P(out + length,
+            static_cast<uint8_t>(sizeof out - length), format, static_cast<int>(value)));
+    };
+    if(!is_boots(type) || defense) add(F("%d def"), defense);
+    if(extra) add(extra, amount);
+    if(dodge) add(F("%+d dodge"), dodge);
+    out[length++] = ')';
+    out[length++] = suffix;
+    out[length] = 0;
+}
+
+template<typename Output>
+__attribute__((noinline)) void emit_gear_numbers(Item item, Output& text, char suffix)
+{
+    char numbers[GEAR_NUMBERS_CAPACITY];
+    format_gear_numbers(item, numbers, suffix);
+    text.ram_words(numbers);
+}
+
 template<typename Output>
 __attribute__((noinline)) void emit_equipment(Item item, ItemTextStyle style, Output& text, char suffix)
 {
-    bool cursed = item_is_identified(item) && item_is_cursed(item);
+    const bool identified = item_is_identified(item);
+    const bool cursed = Output::spells_curse && identified && item_is_cursed(item);
     const char AVM_PROGMEM* name = equipment_name(item.type);
-    bool has_bonus = item_is_identified(item) && equipment_enchant(item);
+    const bool has_bonus = identified && equipment_enchant(item);
     if(style == PROMPT_ITEM) text.word(F("the"));
-    else if(style == STATUS_ITEM && (is_weapon(item.type) || is_offhand(item.type)))
+    else if(style == STATUS_ITEM && (is_weapon(item.type) || is_offhand(item.type) || is_helm(item.type)))
         text.word(article_for(cursed ? F("cursed") : name));
     if(cursed) text.word(F("cursed"));
     text.final_word(name, has_bonus ? 0 : suffix);
     if(has_bonus) text.final_bonus(equipment_enchant(item), suffix);
+}
 
-    return;
+// Relics are named on sight; wands also show their remaining charges.
+template<typename Output>
+__attribute__((noinline)) void emit_relic(Item item, ItemTextStyle style, Output& text, char suffix)
+{
+    if(style == STATUS_ITEM || style == PROMPT_ITEM) text.word(F("the"));
+    if(style == INVENTORY_ITEM && is_relic_wand(item.type)) {
+        text.words(equipment_name(item.type));
+        text.final_number(item_value(item), suffix);
+    } else text.final_word(equipment_name(item.type), suffix);
 }
 
 template<typename Output>
 __attribute__((noinline)) void emit_light(Item item, ItemTextStyle style, Output& text, char suffix)
 {
     const char AVM_PROGMEM* name = equipment_name(item.type);
+    const bool numbered = text.shows_numbers;
     if(style == PROMPT_ITEM) text.word(F("the"));
     else if(style == STATUS_ITEM) text.word(article_for(name));
-    text.final_word(name, suffix);
+    text.final_word(name, numbered ? 0 : suffix);
+    if(numbered) emit_gear_numbers(item, text, suffix);
     if(style == INVENTORY_ITEM && is_fueled_light(item.type)) {
         text.word(F("~"));
         text.number(static_cast<uint16_t>(item.info) * fuel_denominator(item.type));
@@ -494,7 +624,7 @@ template<typename Output>
 __attribute__((noinline)) void emit_ring(Item item, ItemTextStyle style, Output& text, char suffix)
 {
     bool known = item_type_identified(item.type);
-    bool cursed = item_is_identified(item) && item_is_cursed(item);
+    bool cursed = Output::spells_curse && item_is_identified(item) && item_is_cursed(item);
     const char AVM_PROGMEM* first_word = known
         ? F("ring") : jewel_descriptors[item_appearance(item.type)];
     if(style == PROMPT_ITEM) text.word(F("the"));
@@ -579,7 +709,15 @@ __attribute__((always_inline)) inline void emit_item(Item item, ItemTextStyle st
 {
     if(is_amulet(item.type)) emit_amulet(item, style, text, suffix);
     else if(is_light(item.type)) emit_light(item, style, text, suffix);
-    else if(is_equipment(item.type)) emit_equipment(item, style, text, suffix);
+    else if(is_equipment(item.type)) {
+        // The numbers are a second call rather than a nested one, which keeps
+        // their buffer out from under the name's frame. Plain soft boots have none.
+        const bool numbered = text.shows_numbers && item_is_identified(item) &&
+            (item.type != SOFT_BOOTS || equipment_enchant(item));
+        emit_equipment(item, style, text, numbered ? 0 : suffix);
+        if(numbered) emit_gear_numbers(item, text, suffix);
+    }
+    else if(is_relic(item.type)) emit_relic(item, style, text, suffix);
     else if(is_ring(item.type)) emit_ring(item, style, text, suffix);
     else if(is_wand(item.type)) emit_wand(item, style, text, suffix);
     else if(is_potion(item.type) || is_scroll(item.type)) emit_consumable(item, style, text, suffix);
@@ -662,6 +800,19 @@ void rogue::status(Item item, char punctuation)
     StatusItemText text;
     emit_item(item, punctuation == '?' ? PROMPT_ITEM : STATUS_ITEM,
               text, punctuation);
+}
+
+void rogue::status_bare(Item item)
+{
+    StatusItemText text;
+    text.shows_numbers = false;
+    emit_item(item, STATUS_ITEM, text, 0);
+}
+
+void rogue::status_the(Item item, char punctuation)
+{
+    StatusItemText text;
+    emit_item(item, PROMPT_ITEM, text, punctuation);
 }
 
 void rogue::status_plural(Item item, char punctuation)

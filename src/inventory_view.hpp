@@ -9,20 +9,22 @@ enum InventoryGroup : uint8_t {
     INVENTORY_GROUPS
 };
 
-constexpr uint8_t INVENTORY_VISIBLE_ROWS = 7;
+// The line below the inventory list describes the selected item. Spellbooks
+// have no such line and use the whole screen.
+constexpr uint8_t INVENTORY_VISIBLE_ROWS = 6, SPELLBOOK_VISIBLE_ROWS = 7;
 using ItemTypeFilter = bool (*)(uint8_t type);
 
 inline InventoryGroup inventory_group(uint8_t type)
 {
     if(is_weapon(type)) return WEAPONS;
     if(is_ammo(type)) return AMMO;
-    if(is_armor(type)) return ARMORS;
+    if(is_worn(type)) return ARMORS;
     if(is_offhand(type)) return OFFHANDS;
     if(is_ring(type)) return RINGS;
     if(is_amulet(type)) return AMULETS;
-    if(is_wand(type)) return WANDS;
-    if(is_potion(type)) return POTIONS;
-    if(is_scroll(type)) return SCROLLS;
+    if(is_wand(type) || is_relic_wand(type)) return WANDS;
+    if(is_potion(type) || is_relic_potion(type)) return POTIONS;
+    if(is_scroll(type) || is_relic_scroll(type)) return SCROLLS;
     if(type == SPELLBOOK) return SPELLBOOKS;
     if(type == FOOD) return FOODS;
     return QUEST_ITEMS;
@@ -151,14 +153,14 @@ struct InventoryView {
         keep_row_visible(position(slot), count(), top);
     }
 
-    static void keep_row_visible(uint8_t selected, uint8_t total, uint8_t& top)
+    static void keep_row_visible(uint8_t selected, uint8_t total, uint8_t& top,
+                                 uint8_t rows = INVENTORY_VISIBLE_ROWS)
     {
-        uint8_t maximum = total > INVENTORY_VISIBLE_ROWS
-            ? static_cast<uint8_t>(total - INVENTORY_VISIBLE_ROWS) : 0;
+        uint8_t maximum = total > rows ? static_cast<uint8_t>(total - rows) : 0;
         if(selected == NONE) top = 0;
         else if(selected < top) top = selected;
-        else if(selected >= top + INVENTORY_VISIBLE_ROWS)
-            top = static_cast<uint8_t>(selected - INVENTORY_VISIBLE_ROWS + 1);
+        else if(selected >= top + rows)
+            top = static_cast<uint8_t>(selected - rows + 1);
         if(top > maximum) top = maximum;
     }
 };

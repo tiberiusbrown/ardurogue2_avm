@@ -23,11 +23,12 @@ void reveal_hidden_doors()
 
 namespace {
 
-const char* names[] = {"CHAMBERS", "WARREN", "FORTRESS", "RUINS"};
+// Room layouts follow the archetype; caves are reported on their own.
+const char* names[] = {"CHAMBERS", "WARREN", "FORTRESS", "RUINS", "CAVERN"};
 
 void generate(unsigned seed, unsigned floor, bool ascent)
 {
-    game = {}; game.offhand_slot = NONE;
+    game = {}; game.offhand_slot = game.helm_slot = game.boots_slot = NONE;
     game.run_seed = static_cast<uint16_t>(seed);
     game.floor = static_cast<uint8_t>(floor);
     game.has_amulet = ascent;
@@ -46,7 +47,7 @@ void print_map()
 {
     std::printf("seed=0x%04x floor=%u %s %s coverage=%.1f%% rooms=%u corridors=%u loops=%u doors=%u attempts=%u hash=%08x\n",
         game.run_seed, game.floor, game.has_amulet ? "ascent" : "descent",
-        names[archetype(floor_seed(LAYOUT))], diagnostics.floor_tiles * 100.0 / 2048,
+        names[cave_floor() ? ARCHETYPES : archetype(floor_seed(LAYOUT))], diagnostics.floor_tiles * 100.0 / 2048,
         diagnostics.major_features, diagnostics.corridors, diagnostics.loops, game.door_count,
         diagnostics.attempts, terrain_hash());
     for(uint8_t y = 0; y < MAP_H; ++y) {
@@ -150,9 +151,16 @@ void validate(Metrics& m)
         }
     }
     require(write == tiles, "floor has inaccessible pockets");
-    require(dead == 0, "floor has a corridor leading nowhere");
-    require(tiles >= 300 && tiles <= 1050, "pathological floor coverage");
-    require(diagnostics.major_features >= 5, "growth produced too few chambers");
+    // Caves are one natural opening; the room and corridor rules do not apply.
+    const bool cave = cave_floor();
+    if(cave) {
+        require(tiles >= CAVE_MIN_TILES, "cave is too small");
+        require(!game.door_count, "cave has doors");
+    } else {
+        require(dead == 0, "floor has a corridor leading nowhere");
+        require(tiles >= 300 && tiles <= 1050, "pathological floor coverage");
+        require(diagnostics.major_features >= 5, "growth produced too few chambers");
+    }
     require(game.up != game.down && !wall_at(game.up.x, game.up.y) && !wall_at(game.down.x, game.down.y), "invalid stairs");
     require(door_at(game.up) == NONE && door_at(game.down) == NONE, "stairs overlap a door");
     require((geometry(game.up) & ROOMY) && (geometry(game.down) & ROOMY), "stairs are in a bottleneck");
@@ -176,7 +184,7 @@ void validate(Metrics& m)
         require(!wall_at(mon.pos.x, mon.pos.y) && door_at(mon.pos) == NONE, "invalid monster placement");
         for(uint8_t j = 0; j < i; ++j)
             if(game.monsters[j].type) require(mon.pos != game.monsters[j].pos, "monsters overlap");
-        require(mon.hp == monster_health(mon.type), "monster health distribution changed");
+        require(mon.hp == monster_max_health(mon.type), "monster health distribution changed");
         if(mon.type == LORD) {
             ++lords;
             require(mon.pos == game.down && !game.has_amulet && game.floor == FLOORS - 1, "invalid final-floor Lord");
@@ -190,7 +198,7 @@ void validate(Metrics& m)
             require((mon.state >> MIMIC_APPEARANCE_SHIFT) < MIMIC_APPEARANCE_COUNT &&
                 (mon.state & ~MIMIC_APPEARANCE_MASK) == 0, "invalid mimic appearance");
     }
-    require(monsters == HOSTILE_MONSTERS, "population dropped an encounter");
+    require(monsters == (game.has_amulet ? ASCENT_MONSTERS : HOSTILE_MONSTERS), "population dropped an encounter");
     require(lords == unsigned(!game.has_amulet && game.floor == FLOORS - 1), "missing/extra Lord");
     unsigned items = 0;
     for(uint8_t i = 0; i < GROUND_ITEMS; ++i) {
@@ -257,7 +265,7 @@ unsigned cycle_rank()
 void check_loop_topology()
 {
     for(unsigned seed = 0; seed < 64; ++seed) {
-        game = {}; game.offhand_slot = NONE;
+        game = {}; game.offhand_slot = game.helm_slot = game.boots_slot = NONE;
         game.run_seed = static_cast<uint16_t>(seed);
         game.floor = static_cast<uint8_t>(seed % FLOORS);
         std::memset(game.walls, 0xff, sizeof game.walls);
@@ -275,7 +283,7 @@ void check_loop_topology()
 
 void check_passage_trimming()
 {
-    game = {}; game.offhand_slot = NONE;
+    game = {}; game.offhand_slot = game.helm_slot = game.boots_slot = NONE;
     std::memset(game.walls, 0xff, sizeof game.walls);
     for(uint8_t y = 8; y <= 12; ++y)
         for(uint8_t x = 8; x <= 32; ++x)
@@ -308,7 +316,7 @@ void bulk(unsigned seeds)
     check_passage_trimming();
     require(check_feature_masks(), "carve/clearance transformation mismatch");
     require(seeds >= 1 && seeds <= 65536, "seed count must be 1..65536");
-    Metrics metrics[ARCHETYPES];
+    Metrics metrics[ARCHETYPES + 1];
     std::set<uint32_t> hashes;
     std::set<uint16_t> layout_seeds;
     for(unsigned seed = 0; seed < seeds; ++seed)
@@ -317,7 +325,7 @@ void bulk(unsigned seeds)
                 generate(seed, floor, ascent != 0);
                 Archetype style = archetype(floor_seed(LAYOUT));
                 const Game generated = game;
-                validate(metrics[style]);
+                validate(metrics[cave_floor() ? ARCHETYPES : style]);
                 hashes.insert(terrain_hash());
                 layout_seeds.insert(floor_seed(LAYOUT));
                 if(seed < 4 || (seed % 32 == 0 && floor % 4 == 0)) {
@@ -337,7 +345,7 @@ void bulk(unsigned seeds)
     std::printf("%u floors, %u unique layout seeds, %u unique terrain hashes; all generation properties passed\n",
         total, unsigned(layout_seeds.size()), unsigned(hashes.size()));
     std::puts("style,count,coverage_mean,tiles_min,tiles_max,rooms_mean,rooms_min,doors_mean,loops_mean,loops_min,dead_ends_mean,junctions_mean,grid_cycle_rank_mean,stairs_mean,stairs_min,monster_distance_min,attempts_mean");
-    for(unsigned a = 0; a < ARCHETYPES; ++a) {
+    for(unsigned a = 0; a < ARCHETYPES + 1; ++a) {
         const Metrics& m = metrics[a];
         require(m.floors != 0, "missing archetype");
         std::printf("%s,%u,%.2f,%u,%u,%.2f,%u,%.2f,%.2f,%u,%.2f,%.2f,%.2f,%.2f,%.2f,%.2f,%.1f\n",

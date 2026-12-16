@@ -52,9 +52,14 @@ int8_t player_fire_effect();
 uint8_t player_strength();
 uint8_t player_dexterity();
 uint8_t player_accuracy();
-uint8_t player_ranged_accuracy(uint8_t bow_type);
-uint8_t player_armor_rating();
-int8_t player_armor_enchant();
+uint8_t player_ranged_accuracy();
+uint8_t player_dodge();
+uint8_t player_defense();
+uint8_t equipped_type(uint8_t slot);
+int8_t gear_bonus(uint8_t slot, uint8_t type, int8_t blessed, int8_t cursed);
+int8_t helm_light_bonus();
+bool player_levitating();
+uint8_t monster_max_health(uint8_t type);
 void player_take_magic_damage(uint8_t damage, uint8_t power, uint8_t cause);
 void player_take_fire_damage(uint8_t damage, uint8_t power, uint8_t cause);
 void fire_burst_damage(Position center, bool player_attack,
