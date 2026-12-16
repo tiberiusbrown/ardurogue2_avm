@@ -222,7 +222,7 @@ uint8_t monster_at(Position pos)
 }
 
 
-void hurt_player(uint8_t damage)
+void hurt_player(uint8_t damage, uint8_t cause)
 {
     if(!game.hp) return;
     SIM_EVENT(sim::EventKind::PlayerDamage, NONE, 0,
@@ -237,7 +237,7 @@ void hurt_player(uint8_t damage)
             destroy_inventory_item(slot); // Consume before restoring life or resolving another event.
             game.hp = player_max_hp();
             status_capitalize(); status(heart); status(F("revives you!"));
-        } else finish(DEATH);
+        } else finish(cause);
     }
 }
 
@@ -290,11 +290,11 @@ int8_t player_armor_enchant()
         enchant > MAX_EQUIPMENT_ENCHANT ? MAX_EQUIPMENT_ENCHANT : enchant;
 }
 
-void player_take_magic_damage(uint8_t damage, uint8_t power)
+void player_take_magic_damage(uint8_t damage, uint8_t power, uint8_t cause)
 {
     if(damage)
         hurt_player(magic_damage_after_save(damage,
-            magic_save(game.magic_resistance, power)));
+            magic_save(game.magic_resistance, power)), cause);
 }
 
 // Positive immunity wins even when another equipped item is vulnerable.
@@ -316,7 +316,7 @@ int8_t player_fire_effect()
     return vulnerable ? -1 : 0;
 }
 
-void player_take_fire_damage(uint8_t damage, uint8_t power)
+void player_take_fire_damage(uint8_t damage, uint8_t power, uint8_t cause)
 {
     int8_t fire = player_fire_effect();
     if(fire > 0) {
@@ -324,7 +324,7 @@ void player_take_fire_damage(uint8_t damage, uint8_t power)
         return;
     }
     if(fire < 0) damage = saturating_double(damage);
-    player_take_magic_damage(damage, power);
+    player_take_magic_damage(damage, power, cause);
 }
 
 static void leave_yendor(const Monster& monster)
@@ -389,7 +389,7 @@ void fire_burst_damage(Position center, bool player_attack, uint8_t radius,
         // Preserve the surrounding item scope for player-caused explosions.
         uint8_t damage = static_cast<uint8_t>(minimum + (spread ? roll(spread) : 0));
         uint8_t old_hp = game.hp;
-        player_take_fire_damage(damage, 8);
+        player_take_fire_damage(damage, 8, CAUSE_OWN_FIRE);
         if(game.hp < old_hp)
             status(F("You are caught in the flames!"));
     }
@@ -532,7 +532,7 @@ __attribute__((noinline)) static void monster_fire(uint8_t index)
     sim::DamageScope fire_source(sim::Cause::Fire, monster.type);
 #endif
     SIM_EVENT(sim::EventKind::MonsterHit, index, monster.type);
-    player_take_fire_damage(damage, 12);
+    player_take_fire_damage(damage, 12, monster.type);
     fire_burst_damage(game.player, false);
 }
 
@@ -554,7 +554,7 @@ __attribute__((noinline)) static bool monster_melee(uint8_t index)
         uint8_t damage = physical_damage_after_armor(raw,
             armor_absorption(player_armor_rating(), player_armor_enchant()));
         melee_damage = damage && game.hp;
-        hurt_player(damage);
+        hurt_player(damage, monster.type);
         status_capitalize();
         status(monster);
         status(F("hits you!"));
@@ -720,7 +720,7 @@ __attribute__((noinline)) static void retaliate_ring(uint8_t index, uint8_t slot
 #if defined(ARDUROGUE2_SIM)
         sim::DamageScope recoil_source(sim::Cause::Item, RING_REPRISAL);
 #endif
-        hurt_player(1);
+        hurt_player(1, CAUSE_CURSED_RING);
         status(F("Your cursed ring bites you!"));
     } else attack_monster(index);
 }
@@ -878,7 +878,7 @@ void end_turn()
         sim::DamageScope damage_source(sim::Cause::Starvation);
 #endif
         status(F("You are starving!"));
-        hurt_player(1);
+        hurt_player(1, CAUSE_STARVATION);
         if(session.ended) return;
     }
     age_pet_leashes();
@@ -974,14 +974,14 @@ __attribute__((noinline)) static bool apply_monster_attack(uint8_t index)
 #if defined(ARDUROGUE2_SIM)
         sim::DamageScope damage_source(sim::Cause::Item, AMULET_VAMPIRE);
 #endif
-        hurt_player(1);
+        hurt_player(1, CAUSE_CURSED_AMULET);
         status(F("Your amulet drains your life."));
     }
 #if defined(ARDUROGUE2_SIM)
     sim::DamageScope weapon_source(sim::Cause::Item, type);
 #endif
     if(type == STORMBRINGER && (cursed || roll(16) == 0)) {
-        hurt_player(cursed ? static_cast<uint8_t>(1 + roll(2)) : 1);
+        hurt_player(cursed ? static_cast<uint8_t>(1 + roll(2)) : 1, CAUSE_STORMBRINGER);
         status_capitalize(); status(game.inventory[slot]); status(F("drinks your life!"));
     } else if(type == GLASS_SWORD) {
         bool shattered = cursed ? roll(16) == 0 :

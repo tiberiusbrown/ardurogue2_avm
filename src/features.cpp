@@ -65,9 +65,9 @@ void wait_search() {
     if(!game.paralyzed) search_traps();
     end_turn();
 }
-static void physical_damage(uint8_t raw) {
+static void physical_damage(uint8_t raw, uint8_t cause) {
     hurt_player(physical_damage_after_armor(raw,
-        armor_absorption(player_armor_rating(), player_armor_enchant())));
+        armor_absorption(player_armor_rating(), player_armor_enchant())), cause);
 }
 // The four damaging player traps share their depth rolls with monsters.
 static uint8_t trap_damage_roll(uint8_t type) {
@@ -345,14 +345,14 @@ __attribute__((noinline)) void activate_entry_feature(uint8_t index, bool forced
 #endif
         switch(type) {
         case FEATURE_SPIKE_TRAP:
-            status(F("You step on a spike trap!")); physical_damage(trap_damage_roll(type)); break;
+            status(F("You step on a spike trap!")); physical_damage(trap_damage_roll(type), CAUSE_SPIKE_TRAP); break;
         case FEATURE_POISON_DART_TRAP:
-            status(F("A poisoned dart strikes you!")); physical_damage(trap_damage_roll(type));
+            status(F("A poisoned dart strikes you!")); physical_damage(trap_damage_roll(type), CAUSE_DART_TRAP);
             if(!session.ended) weaken(); break;
         case FEATURE_FLAME_TRAP:
-            status(F("Flames erupt beneath you!")); player_take_fire_damage(trap_damage_roll(type), 6); break;
+            status(F("Flames erupt beneath you!")); player_take_fire_damage(trap_damage_roll(type), 6, CAUSE_FLAME_TRAP); break;
         case FEATURE_FROST_TRAP:
-            status(F("Freezing air surrounds you!")); player_take_magic_damage(trap_damage_roll(type), 6);
+            status(F("Freezing air surrounds you!")); player_take_magic_damage(trap_damage_roll(type), 6, CAUSE_FROST_TRAP);
             if(!session.ended && !magic_save(game.magic_resistance, 6)) {
                 uint8_t duration = 4 + roll(4);
                 if(game.slowed < duration) game.slowed = duration;
@@ -370,7 +370,7 @@ __attribute__((noinline)) void activate_entry_feature(uint8_t index, bool forced
             status(F("Your senses become scrambled!")); confuse(true); break;
         case FEATURE_MAGIC_DRAIN_TRAP: {
             status(F("A magical force drains your power!")); uint8_t slot = random_item(2);
-            if(slot == NONE) player_take_magic_damage(3 + roll(4), 6);
+            if(slot == NONE) player_take_magic_damage(3 + roll(4), 6, CAUSE_DRAIN_TRAP);
             else {
                 Item& wand = game.inventory[slot]; uint8_t drain = 1 + roll(2);
                 uint8_t charges = wand_charges(wand);
@@ -383,7 +383,7 @@ __attribute__((noinline)) void activate_entry_feature(uint8_t index, bool forced
         }
         case FEATURE_RUST_TRAP: {
             status(F("Corrosive liquid splashes over your equipment!")); uint8_t slot = random_equipped();
-            if(slot == NONE) physical_damage(1 + roll(2));
+            if(slot == NONE) physical_damage(1 + roll(2), CAUSE_RUST_TRAP);
             else set_equipment_enchant(game.inventory[slot], equipment_enchant(game.inventory[slot]) - 1);
             break;
         }
@@ -552,7 +552,7 @@ __attribute__((noinline)) bool resolve_feature(uint8_t index, FeatureChoice choi
             if(game.magic_resistance < 127) {
                 ++game.magic_resistance; status(F("You feel resistant to magic.")); reported = true;
             } else reported = blessing(); break;
-        case 3: status(F("Magical energy burns you!")); player_take_magic_damage(3 + roll(4), 6); reported = true; break;
+        case 3: status(F("Magical energy burns you!")); player_take_magic_damage(3 + roll(4), 6, CAUSE_RUNESTONE); reported = true; break;
         } break;
     case FEATURE_ALCHEMICAL_POOL: reported = pool(game.inventory[choice.slot]); break;
     default: break;

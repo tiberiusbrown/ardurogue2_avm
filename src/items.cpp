@@ -670,7 +670,7 @@ __attribute__((noinline)) static bool apply_inventory(uint8_t slot)
             break;
         }
         case POTION_FIRE:
-            player_take_fire_damage(static_cast<uint8_t>(3 + roll(4)), 6);
+            player_take_fire_damage(static_cast<uint8_t>(3 + roll(4)), 6, CAUSE_OWN_FIRE);
             break;
         case POTION_HEALING: {
             uint8_t maximum = player_max_hp();
@@ -722,7 +722,7 @@ __attribute__((noinline)) static bool apply_inventory(uint8_t slot)
             uint8_t damage = static_cast<uint8_t>(base + roll(base * 2));
             if(damage > 10) damage = 10;
             status(F("The potion harms you!"));
-            hurt_player(damage);
+            hurt_player(damage, CAUSE_HARM_POTION);
             break;
         }
         case POTION_POISON:
@@ -1064,7 +1064,7 @@ static void cursed_wand_effect(uint8_t type)
     case WAND_TELEPORT: teleport_player(); break;
     case WAND_DIGGING:
         status(F("The wand digs into you!"));
-        player_take_magic_damage(static_cast<uint8_t>(12 + roll(12)), 12);
+        player_take_magic_damage(static_cast<uint8_t>(12 + roll(12)), 12, CAUSE_WAND);
         break;
     case WAND_FIRE:
         animate_fire_burst(game.player);
@@ -1072,16 +1072,16 @@ static void cursed_wand_effect(uint8_t type)
         break;
     case WAND_STRIKING:
         status(F("The wand strikes you!"));
-        player_take_magic_damage(static_cast<uint8_t>(12 + roll(12)), 12);
+        player_take_magic_damage(static_cast<uint8_t>(12 + roll(12)), 12, CAUSE_WAND);
         break;
     case WAND_ICE:
         status(F("The wand freezes you!"));
         game.slowed = static_cast<uint8_t>(8 + roll(8));
-        player_take_magic_damage(static_cast<uint8_t>(8 + roll(8)), 8);
+        player_take_magic_damage(static_cast<uint8_t>(8 + roll(8)), 8, CAUSE_WAND);
         break;
     case WAND_LIGHTNING:
         status(F("Lightning strikes you!"));
-        player_take_magic_damage(static_cast<uint8_t>(8+roll(5)),8);
+        player_take_magic_damage(static_cast<uint8_t>(8+roll(5)),8,CAUSE_WAND);
         break;
     case WAND_POLYMORPH:
         status(F("Your form twists!"));

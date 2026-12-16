@@ -126,8 +126,9 @@ RunMetrics execute(Collector& c, Policy& agent, const Options& options) {
     c.observe_contact(observer.observe(r.actions,r.turns));
     c.observe(); c.close_floor(false);
     if(session.ended) {
-        r.result = session.result == ESCAPED ? "escaped" : session.result == DEATH ? "death" : "abandoned";
-        if(session.result == ESCAPED) c.close_floor(true);
+        r.result = run_result(session.end_cause) == ESCAPED ? "escaped" :
+            run_result(session.end_cause) == DEATH ? "death" : "abandoned";
+        if(run_result(session.end_cause) == ESCAPED) c.close_floor(true);
     }
     r.effective_seed = game.run_seed; r.score = game.score; r.final_floor = game.floor;
     r.xp = game.xp; r.final_hunger = game.hunger;
@@ -184,8 +185,8 @@ RunMetrics run(uint16_t seed, Agent& agent, const Options& options) {
     Collector c; c.data.seed = seed; c.data.agent = agent.name(); c.enabled = options.telemetry; c.trace = options.trace;
     c.experiment=options.experiment; c.data.experiment=options.experiment_id; c.data.variant=options.variant;
     CollectScope sink(c);
-    // start_new preserves best_score; isolate that cross-run frontend history.
-    game = {}; session = {NONE,DEATH,false}; agent.reset();
+    // start_new preserves the high scores; isolate that cross-run frontend history.
+    game = {}; session = {NONE,CAUSE_NONE,false}; agent.reset();
     if(options.trace) *options.trace << "seed=" << seed << " agent=" << agent.name() << '\n';
     start_new(seed);
     return execute(c,agent,options);

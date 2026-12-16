@@ -6,6 +6,7 @@
 #include "game_internal.hpp"
 #include "render.hpp"
 #include "status.hpp"
+#include "status_advances.hpp"
 #include "ui.hpp"
 #include "world.hpp"
 
@@ -1005,6 +1006,98 @@ static bool check_character_screen()
     return text.find("XP Max|") != std::string::npos && text.find("Starving|") != std::string::npos;
 }
 
+// Text grouped by baseline, checked against the real font's advances.
+static std::string score_lines[64];
+static bool score_text_fits;
+static void capture_score_text(int16_t x, int16_t y, const char* text)
+{
+    int width = 0;
+    for(const char* c = text; *c; ++c) width += rogue::STATUS_ADVANCES[static_cast<uint8_t>(*c)];
+    score_text_fits = score_text_fits && x >= 0 && x + width <= 128 && y >= 5 && y <= 63;
+    if(y >= 0 && y < 64) score_lines[y] += text;
+}
+
+static void capture_scores(rogue::Mode mode, bool has_save = false)
+{
+    for(std::string& line : score_lines) line.clear();
+    score_text_fits = true;
+    rogue::ui = {}; rogue::ui.mode = mode; rogue::ui.has_save = has_save;
+    avm_test_text_hook = capture_score_text;
+    rogue::render();
+    avm_test_text_hook = nullptr;
+}
+
+// The end screen inverts the row of the run that just ended.
+static bool only_score_row_inverted(int inverted)
+{
+    for(int row = 0; row < rogue::HIGH_SCORES; ++row) {
+        const int y = 32 + row * 8;
+        if(((__avm_framebuffer[(y >> 3) * 128] >> (y & 7)) & 1) != (row == inverted)) return false;
+    }
+    return true;
+}
+
+static bool check_high_score_screens()
+{
+    using namespace rogue;
+    auto finish_run = [](uint16_t score, uint8_t cause) {
+        start_new(0x4312);
+        game.score = score;
+        finish(cause);
+    };
+    game = {};
+    capture_scores(TITLE);
+    if(score_lines[13] != "ArduRogue 2" || score_lines[24] != "New Game" ||
+       !score_lines[33].empty() || score_lines[58] != "The Amulet awaits...") return false;
+
+    finish_run(412, CAUSE_STARVATION);
+    finish_run(65535, CAUSE_ESCAPED);
+    finish_run(640, DRAGON);
+    finish_run(97, BAT);
+    Game before = game;
+    capture_scores(TITLE, true);
+    if(score_lines[24] != "ContinueNew Game" || score_lines[33] != "High Scores" ||
+       score_lines[41] != "65535Escaped with the Amulet!" ||
+       score_lines[48] != "640Killed by a dragon" || score_lines[55] != "412Starved to death" ||
+       score_lines[62] != "97Killed by a bat" || !score_text_fits) return false;
+    capture_scores(END);
+    if(score_lines[12] != "You Died" || score_lines[23] != "Killed by a bat" ||
+       score_lines[30] != "Score 97Title" || score_lines[38] != "65535Escaped with the Amulet!" ||
+       score_lines[62] != "97Killed by a bat" || !only_score_row_inverted(3) ||
+       !score_text_fits || std::memcmp(&before, &game, sizeof game)) return false;
+
+    // A run below the table still names its cause, and marks no row.
+    finish_run(1, CAUSE_QUIT);
+    capture_scores(END);
+    if(score_lines[12] != "Farewell" || score_lines[23] != "Abandoned the quest" ||
+       score_lines[62] != "97Killed by a bat" || !only_score_row_inverted(-1)) return false;
+
+    for(auto [cause, text] : {std::pair<uint8_t, const char*>{ORC, "Killed by an orc"},
+                              {INCUBUS, "Killed by an incubus"}, {ANGEL, "Killed by a fallen angel"},
+                              {LORD, "Killed by Lord of Darkness"}, {CAUSE_ESCAPED, "Escaped with the Amulet!"}}) {
+        game = {};
+        finish_run(5, cause);
+        capture_scores(END);
+        if(score_lines[23] != text) return false;
+    }
+    if(score_lines[12] != "Victory!") return false;
+
+    // Every cause fits beside the widest score and under the heading.
+    for(uint8_t cause = 1; cause < CAUSE_COUNT; ++cause) {
+        game = {};
+        finish_run(65535, cause);
+        capture_scores(END);
+        const std::string& row = score_lines[38];
+        if(!score_text_fits || !only_score_row_inverted(0) || row.size() <= 5 ||
+           row.compare(0, 5, "65535") || row.compare(5, std::string::npos, score_lines[23]) ||
+           row[5] < 'A' || row[5] > 'Z') return false;
+        int width = 0;
+        for(char c : score_lines[23]) width += STATUS_ADVANCES[static_cast<uint8_t>(c)];
+        if(28 + width > 128) return false;
+    }
+    return true;
+}
+
 static bool check_hunger_hud()
 {
     using namespace rogue;
@@ -1044,6 +1137,7 @@ int main()
     if(!check_action_menu()) { std::fprintf(stderr, "Action menu layout or dungeon pane failed\n"); return 1; }
     if(!check_character_screen()) { std::fprintf(stderr, "Character screen contents or bounds failed\n"); return 1; }
     if(!check_hunger_hud()) { std::fprintf(stderr, "HUD hunger word failed\n"); return 1; }
+    if(!check_high_score_screens()) { std::fprintf(stderr, "High score screens failed\n"); return 1; }
     if(!check_status_pane_restore()) { std::fprintf(stderr, "Status pane kept list pixels\n"); return 1; }
     if(!check_pickup_messages()) {
         std::fprintf(stderr, "New/existing pickup stack messages failed\n");

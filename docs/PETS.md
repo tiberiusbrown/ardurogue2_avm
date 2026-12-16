@@ -200,7 +200,7 @@ applies only to passive dogs. Companions never strike passive dogs; see Combat a
 
 ## Persistence and simulation
 
-Save version **33** stores an **879-byte AVM Game**, up 34 bytes: 32 for four
+Companions added 34 bytes to the saved `Game`: 32 for four
 monsters and two for the expanded spell mask. Monster instances remain eight
 bytes. Slots 0–11 are hostile; slots 12–15 derive friendly allegiance from their
 indices. Hostile generation and summoning retain twelve slots. Spell IDs 0–15

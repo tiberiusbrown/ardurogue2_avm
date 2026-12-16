@@ -226,20 +226,20 @@ void dragonhide_and_speed()
             game.magic_resistance = static_cast<uint8_t>(seed % 31);
             uint8_t expected = cursed ? magic_damage_after_save(20, magic_save(game.magic_resistance, 12)) : 0;
             uint16_t state = cursed ? game.random_state : static_cast<uint16_t>(seed);
-            game.random_state = static_cast<uint16_t>(seed); player_take_fire_damage(10, 12);
+            game.random_state = static_cast<uint16_t>(seed); player_take_fire_damage(10, 12, CAUSE_QUIT);
             require(game.hp == 240 - expected && game.random_state == state,
                     "Dragonhide immunity/vulnerability or save/RNG order incorrect");
-            ring(RING_FIRE_IMMUNITY, !cursed); player_take_fire_damage(255, 255);
+            ring(RING_FIRE_IMMUNITY, !cursed); player_take_fire_damage(255, 255, CAUSE_QUIT);
             require(game.hp == 240 - expected, "positive immunity failed to override vulnerability");
         }
         arena(); armor(DRAGONHIDE, true); ring(RING_FIRE_IMMUNITY, true);
         game.random_state = static_cast<uint16_t>(seed); uint8_t expected = magic_damage_after_save(20, magic_save(0, 12));
-        game.random_state = static_cast<uint16_t>(seed); player_take_fire_damage(10, 12);
+        game.random_state = static_cast<uint16_t>(seed); player_take_fire_damage(10, 12, CAUSE_QUIT);
         require(game.hp == 240 - expected, "multiple fire vulnerabilities multiplied more than once");
     }
     arena(); ring(RING_FIRE_IMMUNITY, true); ring(RING_FIRE_IMMUNITY, false, 3);
     require(player_fire_effect() == 1, "positive and cursed fire rings canceled immunity");
-    arena(); armor(DRAGONHIDE); hurt_player(7); player_take_magic_damage(9, 8);
+    arena(); armor(DRAGONHIDE); hurt_player(7, CAUSE_QUIT); player_take_magic_damage(9, 8, CAUSE_QUIT);
     require(game.hp < 233, "Dragonhide protected against non-fire damage");
     arena(); armor(DRAGONHIDE); fire_burst_damage(game.player, true);
     require(game.hp == 240, "Dragonhide failed against a player fire burst");
@@ -357,10 +357,10 @@ void hunt_and_reprisal()
     }
     require(troll_killed, "Reprisal failed against regenerating attacker");
     arena(); ring(RING_REPRISAL, true); uint16_t seed = game.random_state;
-    hurt_player(1); player_take_fire_damage(1, 1);
+    hurt_player(1, CAUSE_QUIT); player_take_fire_damage(1, 1, CAUSE_QUIT);
     require(game.hp == 238 && game.random_state != seed, "Reprisal non-melee fixture failed");
     // No ring roll on direct physical/self damage; magic consumes only its save.
-    arena(); ring(RING_REPRISAL, true); seed = game.random_state; hurt_player(1);
+    arena(); ring(RING_REPRISAL, true); seed = game.random_state; hurt_player(1, CAUSE_QUIT);
     require(game.hp == 239 && game.random_state == seed, "Reprisal triggered outside monster melee");
 }
 
@@ -378,9 +378,9 @@ void hearts()
         arena(source == 6 ? STORMBRINGER : NO_ITEM); game.max_hp = 81; game.hp = 1;
         amulet(AMULET_PHOENIX_HEART); session.repeat_slot = 5;
         switch(source) {
-        case 0: hurt_player(1); break;
-        case 1: player_take_magic_damage(10, 12); break;
-        case 2: player_take_fire_damage(10, 12); break;
+        case 0: hurt_player(1, CAUSE_QUIT); break;
+        case 1: player_take_magic_damage(10, 12, CAUSE_QUIT); break;
+        case 2: player_take_fire_damage(10, 12, CAUSE_QUIT); break;
         case 3: game.inventory[1] = {POTION_HARMING, 1}; use_inventory(1); break;
         case 4: game.hunger = 0; game.turns = 3; end_turn(); break;
         case 5:
@@ -392,17 +392,17 @@ void hearts()
         require(game.hp == 81 && !session.ended && game.amulet_slot == NONE &&
                 game.inventory[5].type == NO_ITEM && game.inventory[5].info == 0 && session.repeat_slot != 5,
                 "Phoenix Heart failed damage source, precise healing or destruction");
-        hurt_player(81); require(session.ended && game.hp == 0, "Phoenix Heart resurrected twice");
+        hurt_player(81, CAUSE_QUIT); require(session.ended && game.hp == 0, "Phoenix Heart resurrected twice");
     }
     for(uint8_t max_hp : {1, 2, 4, 5, 254, 255}) {
-        arena(); game.hp = 1; game.max_hp = max_hp; amulet(AMULET_PHOENIX_HEART); hurt_player(255);
+        arena(); game.hp = 1; game.max_hp = max_hp; amulet(AMULET_PHOENIX_HEART); hurt_player(255, CAUSE_QUIT);
         require(game.hp == max_hp, "Phoenix Heart full restoration or saturation incorrect");
     }
-    arena(); amulet(AMULET_PHOENIX_HEART); hurt_player(1);
+    arena(); amulet(AMULET_PHOENIX_HEART); hurt_player(1, CAUSE_QUIT);
     require(game.amulet_slot == 5 && game.hp == 239, "Phoenix Heart activated on nonlethal damage");
     arena(); amulet(AMULET_PHOENIX_HEART, true); game.hp = 1;
     require(!use_inventory(5) && !drop_inventory(5), "cursed Phoenix Heart was removable");
-    hurt_player(1); require(session.ended && game.inventory[5].type == AMULET_PHOENIX_HEART,
+    hurt_player(1, CAUSE_QUIT); require(session.ended && game.inventory[5].type == AMULET_PHOENIX_HEART,
                             "cursed Phoenix Heart resurrected");
     arena(); game.max_hp = 40; game.hp = 20; game.inventory[5] = {AMULET_HEART_OF_GIANT, 63};
     use_inventory(5); require(player_max_hp() == 80 && game.hp == 20, "Giant Heart healed or scaled with info");
@@ -424,7 +424,7 @@ void hearts()
 void artifact_generation()
 {
     using namespace rogue::generation;
-    static_assert(sizeof(Item) == 2 && offsetof(Game, see_invisible) == 846 + 4*(GROUND_ITEMS-16) + 2*(INVENTORY-16) && SAVE_VERSION == 33 &&
+    static_assert(sizeof(Item) == 2 && offsetof(Game, see_invisible) == 844 + 4*(GROUND_ITEMS-16) + 2*(INVENTORY-16) && SAVE_VERSION == 34 &&
                   WEAPON_LAST + 1 == ARMOR_FIRST && ARMOR_LAST + 1 == OFFHAND_FIRST && OFFHAND_LAST + 1 == YENDOR_AMULET &&
                   RING_LAST + 1 == AMULET_FIRST && AMULET_LAST + 1 == SCROLL_FIRST,
                   "artifact groups or saved layout changed");

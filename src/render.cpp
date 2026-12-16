@@ -612,16 +612,27 @@ __attribute__((noinline)) static void reveal_view(
     explore_view(view, sight);
 }
 
+// The blockers' storage is reused for terrain rows after visibility.
+union ViewScratch {
+    uint16_t walls[13];
+    TerrainRow terrain[13];
+};
+
+// The dungeon view takes no RAM of its own: its working buffers borrow the top
+// two pages of the screen buffer right of the divider. The view's tiles end at
+// column 64, so nothing else touches them until render_play clears that corner.
+constexpr uint16_t VIEW_BUFFER = 66, VIEW_BUFFER_BYTES = 128 - VIEW_BUFFER;
+constexpr uint16_t SIGHT_BYTES = 13 * sizeof(uint16_t);
+static_assert(sizeof(DungeonView) + SIGHT_BYTES <= VIEW_BUFFER_BYTES &&
+              sizeof(ViewScratch) <= VIEW_BUFFER_BYTES, "view buffers leave the corner");
+
 __attribute__((noinline)) static void render_dungeon_view()
 {
-    static DungeonView view;
-    static uint16_t sight[13];
-    // Rendering cannot reenter itself. Reuse the blockers' storage for terrain
-    // rows after visibility, keeping pagination off the small VM stack.
-    static union {
-        uint16_t walls[13];
-        TerrainRow terrain[13];
-    } scratch;
+    // Rendering cannot reenter itself, so one set of buffers is enough.
+    uint8_t* const page = __avm_framebuffer + VIEW_BUFFER;
+    DungeonView& view = *reinterpret_cast<DungeonView*>(page);
+    uint16_t* const sight = reinterpret_cast<uint16_t*>(page + sizeof(DungeonView));
+    ViewScratch& scratch = *reinterpret_cast<ViewScratch*>(page + 128);
     view.left = static_cast<int16_t>(game.player.x) - 6;
     view.top = static_cast<int16_t>(game.player.y) - 6;
     view.first_sx = view.left < 0 ? static_cast<uint8_t>(-view.left) : 0;
@@ -651,8 +662,9 @@ __attribute__((noinline)) void render_play()
 {
     play_render_pending = false;
     avm_draw_filled_rect_black(0, 0, 65, 64);
-    avm_draw_filled_rect_black(65, 0, 63, 23);
     render_dungeon_view();
+    // Clear the corner only now: the view used it for its working buffers.
+    avm_draw_filled_rect_black(65, 0, 63, 23);
     avm_draw_filled_rect_white(64, 0, 1, 64);
     render_stats();
     if(studying() && !session.study_message) render_study();
@@ -732,14 +744,140 @@ void end_generation_render()
     ui.dirty = true;
 }
 
+static const uint8_t AVM_PROGMEM yesno_buttons[] = {
+    7, 7,
+    0x1c, 0x3e, 0x43, 0x75, 0x43, 0x3e, 0x1c, // A
+    0x1c, 0x3e, 0x41, 0x55, 0x6b, 0x3e, 0x1c, // B
+};
+
+// Title and end-screen art. The end-screen frames follow RunResult.
+static const uint8_t PROGMEM torch_art[] = {
+    7, 14,
+    0x00, 0x38, 0x6c, 0x47, 0x7e, 0x38, 0x00,
+    0x01, 0x03, 0x1f, 0x3f, 0x1f, 0x03, 0x01,
+};
+static const uint8_t PROGMEM result_art[] = {
+    11, 11,
+    0x78, 0xfe, 0xce, 0x8f, 0xcf, 0x7f, 0xcf, 0x8f, 0xce, 0xfe, 0x78, // skull
+    0x00, 0x00, 0x03, 0x05, 0x03, 0x05, 0x03, 0x05, 0x03, 0x00, 0x00,
+    0x01, 0x03, 0xc4, 0xe8, 0x30, 0xb0, 0x30, 0xe8, 0xc4, 0x03, 0x01, // amulet
+    0x00, 0x00, 0x01, 0x03, 0x06, 0x06, 0x06, 0x03, 0x01, 0x00, 0x00,
+    0xf8, 0x06, 0x02, 0xf9, 0xfd, 0xfd, 0xfd, 0xb9, 0x42, 0x06, 0xf8, // door
+    0x07, 0x04, 0x04, 0x07, 0x07, 0x07, 0x07, 0x07, 0x04, 0x04, 0x07,
+};
+
+static void draw_centered(int16_t y, const char AVM_PROGMEM* text)
+{
+    avm_draw_text_P((129 - avm_text_width_P(text)) / 2, y, text);
+}
+
+// A centered heading in the display font; returns its left edge.
+static uint8_t draw_heading(int16_t y, const char AVM_PROGMEM* text)
+{
+    avm_set_text_font(AVM_FONT_BIRCHLEAF);
+    avm_set_text_mode(AVM_TEXT_WHITE_TRANSPARENT);
+    const uint8_t x = static_cast<uint8_t>((129 - avm_text_width_P(text)) / 2);
+    avm_draw_text_P(x, y, text);
+    avm_set_text_mode(AVM_TEXT_OVERWRITE);
+    avm_set_text_font(AVM_FONT_BR5D);
+    return x;
+}
+
+static void draw_button(uint8_t x, uint8_t y, uint8_t button, const char AVM_PROGMEM* label)
+{
+    avm_draw_sprite_overwrite(x, y, yesno_buttons, button);
+    avm_draw_text_P(x + 9, y + 6, label);
+}
+
+// How a run ended, in words. A monster's name follows its phrase.
+static const char AVM_PROGMEM* cause_phrase(uint8_t cause)
+{
+    switch(cause) {
+    case CAUSE_STARVATION: return F("Starved to death");
+    case CAUSE_SPIKE_TRAP: return F("Impaled on spikes");
+    case CAUSE_DART_TRAP: return F("Struck by a poison dart");
+    case CAUSE_FLAME_TRAP: return F("Burned by a flame trap");
+    case CAUSE_FROST_TRAP: return F("Frozen by a frost trap");
+    case CAUSE_DRAIN_TRAP: return F("Drained by a magic trap");
+    case CAUSE_RUST_TRAP: return F("Dissolved by a rust trap");
+    case CAUSE_RUNESTONE: return F("Seared by a runestone");
+    case CAUSE_HARM_POTION: return F("Drank a deadly potion");
+    case CAUSE_WAND: return F("Felled by a wand backfire");
+    case CAUSE_OWN_FIRE: return F("Went up in flames");
+    case CAUSE_BLOOD_MAGIC: return F("Bled dry by blood magic");
+    case CAUSE_CURSED_RING: return F("Bitten by a cursed ring");
+    case CAUSE_CURSED_AMULET: return F("Drained by a cursed amulet");
+    case CAUSE_STORMBRINGER: return F("Devoured by Stormbringer");
+    case CAUSE_ESCAPED: return F("Escaped with the Amulet!");
+    case CAUSE_QUIT: return F("Abandoned the quest");
+    case LORD: return F("Killed by ");
+    default: {
+        const char first = *monster_name(cause);
+        return first == 'a' || first == 'e' || first == 'i' || first == 'o'
+            ? F("Killed by an ") : F("Killed by a ");
+    }
+    }
+}
+
+static uint8_t cause_width(uint8_t cause)
+{
+    uint8_t width = static_cast<uint8_t>(avm_text_width_P(cause_phrase(cause)));
+    if(cause < MONSTER_TYPES)
+        width += static_cast<uint8_t>(avm_text_width_P(monster_name(cause)));
+    return width;
+}
+
+static void draw_cause(int16_t x, int16_t y, uint8_t cause)
+{
+    x = avm_draw_text_P(x, y, cause_phrase(cause)).x;
+    if(cause < MONSTER_TYPES) avm_draw_text_P(x, y, monster_name(cause));
+}
+
+// One run per row: the score, right-aligned, then how it ended. The marked row
+// is inverted, which needs a pitch of at least eight.
+__attribute__((noinline)) static void render_high_scores(uint8_t y, uint8_t marked, uint8_t pitch)
+{
+    for(uint8_t row = 0; row < HIGH_SCORES; ++row, y += pitch) {
+        const uint8_t cause = high_score_cause(game.high_scores, row);
+        if(cause == CAUSE_NONE) break;
+        const uint16_t score = game.high_scores.score[row];
+        if(row == marked) {
+            avm_draw_filled_rect_white(0, y - 6, 128, 8);
+            avm_set_text_mode(AVM_TEXT_BLACK_TRANSPARENT);
+        }
+        uint8_t x = 20;
+        for(uint16_t digits = score; digits >= 10; digits /= 10) x -= 4;
+        avm_draw_textf_P(x, y, F("%u"), score);
+        draw_cause(28, y, cause);
+        avm_set_text_mode(AVM_TEXT_OVERWRITE);
+    }
+}
+
 // Avoid carrying all screen renderers' locals into render_play's frame.
 __attribute__((noinline)) static void render_title()
 {
-    avm_draw_text_P(22, 14, F("ARDUROGUE 2"));
-    avm_draw_text_P(14, 30, ui.has_save ? F("A: CONTINUE") : F("A: NEW GAME"));
-    if(ui.has_save)
-        avm_draw_text_P(14, 40, F("B: NEW GAME"));
-    avm_draw_textf_P(14, 56, F("BEST %u"), game.best_score);
+    avm_draw_sprite_overwrite(4, 2, torch_art, 0);
+    avm_draw_sprite_overwrite(117, 2, torch_art, 0);
+    draw_heading(13, F("ArduRogue 2"));
+    if(ui.has_save) {
+        draw_button(19, 18, 0, F("Continue"));
+        draw_button(65, 18, 1, F("New Game"));
+    } else {
+        draw_button(42, 18, 0, F("New Game"));
+    }
+    if(high_score_cause(game.high_scores, 0) == CAUSE_NONE) {
+        avm_draw_filled_rect_white(4, 30, 120, 1);
+        avm_draw_sprite_overwrite(58, 36, result_art, ESCAPED);
+        draw_centered(58, F("The Amulet awaits..."));
+        return;
+    }
+    const char AVM_PROGMEM* title = F("High Scores");
+    const uint8_t width = static_cast<uint8_t>(avm_text_width_P(title));
+    const uint8_t x = static_cast<uint8_t>((129 - width) / 2);
+    avm_draw_filled_rect_white(4, 30, x - 8, 1);
+    avm_draw_filled_rect_white(x + width + 3, 30, 121 - x - width, 1);
+    avm_draw_text_P(x, 33, title);
+    render_high_scores(41, NONE, 7);
 }
 
 __attribute__((noinline)) static void render_menu()
@@ -1056,11 +1194,21 @@ __attribute__((noinline)) static void render_full_map()
 
 __attribute__((noinline)) static void render_end()
 {
-    avm_draw_text_P(16, 15, session.result == ESCAPED ? F("YOU ESCAPED!") :
-        session.result == ABANDONED ? F("ABANDONED") : F("YOU DIED"));
-    avm_draw_textf_P(16, 31, F("SCORE %u"), game.score);
-    avm_draw_textf_P(16, 41, F("BEST %u"), game.best_score);
-    avm_draw_text_P(16, 57, F("A: TITLE"));
+    const RunResult result = run_result(session.end_cause);
+    const uint8_t left = draw_heading(12, result == ESCAPED ? F("Victory!") :
+        result == ABANDONED ? F("Farewell") : F("You Died"));
+    avm_draw_sprite_overwrite(left - 16, 2, result_art, result);
+    avm_draw_sprite_overwrite(132 - left, 2, result_art, result);
+    draw_cause((129 - cause_width(session.end_cause)) / 2, 23, session.end_cause);
+    avm_draw_textf_P(2, 30, F("Score %u"), game.score);
+    draw_button(103, 24, 0, F("Title"));
+    avm_draw_filled_rect_white(0, 31, 128, 1);
+    // A new run ranks above equal scores, so its row is the first match.
+    uint8_t marked = 0;
+    while(marked < HIGH_SCORES && (game.high_scores.score[marked] != game.score ||
+          high_score_cause(game.high_scores, marked) != session.end_cause))
+        ++marked;
+    render_high_scores(38, marked, 8);
 }
 
 __attribute__((noinline)) void render()
@@ -1087,12 +1235,6 @@ __attribute__((noinline)) void render()
     avm_display(false);
     ui.dirty = false;
 }
-
-static const uint8_t AVM_PROGMEM yesno_buttons[] = {
-    7, 7,
-    0x1c, 0x3e, 0x43, 0x75, 0x43, 0x3e, 0x1c, // A
-    0x1c, 0x3e, 0x41, 0x55, 0x6b, 0x3e, 0x1c, // B
-};
 
 __attribute__((noinline)) void render_yesno_prompt(
     const char AVM_PROGMEM* prompt_text, const Item* item)

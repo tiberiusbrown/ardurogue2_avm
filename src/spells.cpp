@@ -331,7 +331,7 @@ __attribute__((noinline)) static void resolve_spell(uint8_t spell, int8_t dx, in
             // hurt_player is the raw HP/lifecycle primitive. It applies no armor,
             // MR, bonuses or fire mitigation and consumes Phoenix Heart normally.
             SIM_EVENT(sim::EventKind::HealthSacrificed,NONE,spell,game.hp<spell_hp_cost(spell) ? game.hp : spell_hp_cost(spell));
-            hurt_player(spell_hp_cost(spell));
+            hurt_player(spell_hp_cost(spell), CAUSE_BLOOD_MAGIC);
             if(session.ended) { SIM_EVENT(sim::EventKind::BloodDeath,NONE,spell); return; }
             status(F("You sacrifice 3 HP!"));
         }

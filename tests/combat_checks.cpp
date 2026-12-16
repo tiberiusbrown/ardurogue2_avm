@@ -250,7 +250,7 @@ static void check_player_pipeline()
         saw_failure |= !saved;
         uint8_t expected = saved ? 5 : 9;
         game.random_state = seed;
-        player_take_magic_damage(9, 8);
+        player_take_magic_damage(9, 8, CAUSE_QUIT);
         require(game.hp == 240 - expected, "magic damage entry point ignored MR");
         game.hp = 240;
         game.dexterity = game.strength = 255;
@@ -261,25 +261,25 @@ static void check_player_pipeline()
         game.ring_slots[0] = 1;
         game.ring_slots[1] = 2;
         game.random_state = seed;
-        player_take_magic_damage(9, 8);
+        player_take_magic_damage(9, 8, CAUSE_QUIT);
         require(game.hp == 240 - expected,
                 "physical armor, protection, DEX, STR or fire immunity changed magic");
         game.hp = 240;
         game.random_state = seed;
-        player_take_fire_damage(9, 8);
+        player_take_fire_damage(9, 8, CAUSE_QUIT);
         require(game.hp == 240 && game.random_state == seed,
                 "fire immunity did not prevent damage before MR");
         game.inventory[2].info |= ITEM_CURSED;
-        player_take_fire_damage(9, 8);
+        player_take_fire_damage(9, 8, CAUSE_QUIT);
         require(game.hp == 240 - (saved ? 9 : 18),
                 "cursed fire vulnerability did not double before MR");
         game.hp = 240;
         game.random_state = seed;
-        player_take_magic_damage(9, 8);
+        player_take_magic_damage(9, 8, CAUSE_QUIT);
         require(game.hp == 240 - expected, "cursed fire ring affected generic magic");
         game.hp = 240;
         game.random_state = seed;
-        player_take_fire_damage(255, 8);
+        player_take_fire_damage(255, 8, CAUSE_QUIT);
         require(game.hp == (saved ? 112 : 0), "large fire damage wrapped");
     }
     require(saw_save && saw_failure, "magic pipeline test did not cover both saves");

@@ -134,7 +134,7 @@ void potions() {
     make_floor(); require(game.haste==15 && game.levitation==16 && game.fire_resistance==20,"new timers floor persistence");
     game.version=SAVE_VERSION-1; require(!restore_startup_save(true) && !game.haste,"incompatible save accepted");
     arena(); game.fire_resistance=10; game.inventory[1]={RING_FIRE_IMMUNITY,uint8_t(ITEM_CURSED|1)}; game.ring_slots[0]=1;
-    for(unsigned seed=1;seed<=128;++seed) { game.random_state=uint16_t(seed); player_take_fire_damage(255,255); }
+    for(unsigned seed=1;seed<=128;++seed) { game.random_state=uint16_t(seed); player_take_fire_damage(255,255, CAUSE_QUIT); }
     require(game.hp==200 && player_fire_effect()>0,"temporary fire vulnerability precedence");
     drink(POTION_FIRE); require(game.hp==200,"resistance drunk fire");
     game.features[0]={game.player,FEATURE_FLAME_TRAP|MAP_FEATURE_HIDDEN}; activate_entry_feature(0);

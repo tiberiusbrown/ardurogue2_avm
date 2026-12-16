@@ -63,7 +63,7 @@ constexpr uint8_t MAX_LEVEL = 50;
 constexpr uint16_t level_xp(uint8_t level) { return static_cast<uint16_t>(4 + level * 3); }
 constexpr uint8_t SAVE_MAGIC = 0xa7;
 // Room descriptors are generation scratch, no longer part of the saved layout.
-constexpr uint8_t SAVE_VERSION = 33;
+constexpr uint8_t SAVE_VERSION = 34;
 
 enum ItemType : uint8_t {
     NO_ITEM, FOOD,
@@ -603,6 +603,13 @@ constexpr bool item_is_identified(const Item& item)
 }
 static_assert(sizeof(Item) == 2, "Item must use two bytes");
 struct GroundItem { Position pos; Item item; };
+constexpr uint8_t HIGH_SCORES = 4;
+// The best finished runs, highest first. A row is in use when it has a cause.
+// The four six-bit DeathCause values are packed into three bytes to save RAM.
+struct HighScores {
+    uint16_t score[HIGH_SCORES];
+    uint8_t causes[3];
+};
 struct Game {
     uint8_t walls[MAP_W * MAP_H / 8];
     uint8_t explored[MAP_W * MAP_H / 8]; // One bit per tile.
@@ -610,7 +617,7 @@ struct Game {
     Monster monsters[MONSTERS];
     GroundItem ground[GROUND_ITEMS];
     Item inventory[INVENTORY];
-    uint16_t run_seed, random_state, score, best_score;
+    uint16_t run_seed, random_state, score;
     uint8_t magic, version, valid, floor;
     Position player, up, down;
     uint8_t hp, max_hp, level, xp, strength, dexterity, speed;
@@ -625,6 +632,7 @@ struct Game {
     uint8_t haste, levitation, fire_resistance; // Zero means inactive; append saved timers.
     uint8_t mana;
     uint32_t known_spells;
+    HighScores high_scores; // Kept by start_new, so it must stay last.
 };
 
 enum RunResult : uint8_t {
@@ -633,9 +641,37 @@ enum RunResult : uint8_t {
     ABANDONED = 2
 };
 
+// How a finished run ended: the type of the monster that struck the last blow,
+// or one of these.
+enum DeathCause : uint8_t {
+    CAUSE_NONE = 0,
+    CAUSE_STARVATION = MONSTER_TYPES,
+    CAUSE_SPIKE_TRAP, CAUSE_DART_TRAP, CAUSE_FLAME_TRAP, CAUSE_FROST_TRAP,
+    CAUSE_DRAIN_TRAP, CAUSE_RUST_TRAP, CAUSE_RUNESTONE,
+    CAUSE_HARM_POTION, CAUSE_WAND, CAUSE_OWN_FIRE, CAUSE_BLOOD_MAGIC,
+    CAUSE_CURSED_RING, CAUSE_CURSED_AMULET, CAUSE_STORMBRINGER,
+    CAUSE_ESCAPED, CAUSE_QUIT,
+    CAUSE_COUNT
+};
+static_assert(CAUSE_COUNT <= 64, "causes must fit the six bits of a high score row");
+
+constexpr RunResult run_result(uint8_t cause)
+{
+    return cause == CAUSE_ESCAPED ? ESCAPED : cause == CAUSE_QUIT ? ABANDONED : DEATH;
+}
+inline uint32_t packed_causes(const HighScores& board)
+{
+    return board.causes[0] | static_cast<uint32_t>(board.causes[1]) << 8 |
+           static_cast<uint32_t>(board.causes[2]) << 16;
+}
+inline uint8_t high_score_cause(const HighScores& board, uint8_t row)
+{
+    return static_cast<uint8_t>(packed_causes(board) >> (6 * row)) & 63;
+}
+
 struct Session {
     uint8_t repeat_slot;
-    RunResult result;
+    uint8_t end_cause; // DeathCause, once the run has ended.
     bool ended;
     uint8_t pending_feature = NONE;
     bool pending_move = false;
@@ -655,7 +691,8 @@ extern Game game;
 extern Session session;
 
 #if defined(__AVM__)
-static_assert(sizeof(Game) == 855 + 4 * (GROUND_ITEMS - 16) + 2 * (INVENTORY - 16), "Game saved layout changed");
+static_assert(sizeof(Game) == 864 + 4 * (GROUND_ITEMS - 16) + 2 * (INVENTORY - 16), "Game saved layout changed");
+static_assert(offsetof(Game, high_scores) == sizeof(Game) - 11, "high scores must stay last");
 #endif
 static_assert(sizeof(Monster) == 8, "monster layout changed");
 static_assert(sizeof(GroundItem) == 4, "ground item layout changed");
@@ -669,14 +706,14 @@ static_assert(offsetof(Game, doors) == 512 &&
               offsetof(Game, monsters) == 534 &&
               offsetof(Game, ground) == 662 &&
               offsetof(Game, inventory) == 726 + 4 * (GROUND_ITEMS - 16) &&
-              offsetof(Game, player) == 770 + 4 * (GROUND_ITEMS - 16) + 2 * (INVENTORY - 16) &&
-              offsetof(Game, up) == 772 + 4 * (GROUND_ITEMS - 16) + 2 * (INVENTORY - 16) && offsetof(Game, down) == 774 + 4 * (GROUND_ITEMS - 16) + 2 * (INVENTORY - 16) &&
-              offsetof(Game, hp) == 776 + 4 * (GROUND_ITEMS - 16) + 2 * (INVENTORY - 16) &&
-              offsetof(Game, strength) == 780 + 4 * (GROUND_ITEMS - 16) + 2 * (INVENTORY - 16) &&
-              offsetof(Game, magic_resistance) == 783 + 4 * (GROUND_ITEMS - 16) + 2 * (INVENTORY - 16) &&
-              offsetof(Game, identified_items) == 799 + 4 * (GROUND_ITEMS - 16) + 2 * (INVENTORY - 16),
+              offsetof(Game, player) == 768 + 4 * (GROUND_ITEMS - 16) + 2 * (INVENTORY - 16) &&
+              offsetof(Game, up) == 770 + 4 * (GROUND_ITEMS - 16) + 2 * (INVENTORY - 16) && offsetof(Game, down) == 772 + 4 * (GROUND_ITEMS - 16) + 2 * (INVENTORY - 16) &&
+              offsetof(Game, hp) == 774 + 4 * (GROUND_ITEMS - 16) + 2 * (INVENTORY - 16) &&
+              offsetof(Game, strength) == 778 + 4 * (GROUND_ITEMS - 16) + 2 * (INVENTORY - 16) &&
+              offsetof(Game, magic_resistance) == 781 + 4 * (GROUND_ITEMS - 16) + 2 * (INVENTORY - 16) &&
+              offsetof(Game, identified_items) == 797 + 4 * (GROUND_ITEMS - 16) + 2 * (INVENTORY - 16),
               "game save offsets changed");
-static_assert(offsetof(Game, features) == 808 + 4 * (GROUND_ITEMS - 16) + 2 * (INVENTORY - 16), "features follow expanded knowledge");
+static_assert(offsetof(Game, features) == 806 + 4 * (GROUND_ITEMS - 16) + 2 * (INVENTORY - 16), "features follow expanded knowledge");
 static_assert(offsetof(Game, haste) == offsetof(Game, see_invisible) + 1 &&
               offsetof(Game, fire_resistance) == offsetof(Game, haste) + 2,
               "new timers must append to saved layout");

@@ -2,6 +2,7 @@
 #include "spells.hpp"
 #include "game.hpp"
 #include "game_internal.hpp"
+#include "features.hpp"
 #include "inventory_view.hpp"
 #include "persistence.hpp"
 #include "world.hpp"
@@ -91,7 +92,7 @@ void check_position_value_and_boundaries()
                   "position equality changed");
     static_assert(sizeof(Position) == 2 && sizeof(Door) == 2 &&
                   sizeof(Monster) == 8 && sizeof(GroundItem) == 4 &&
-                  offsetof(Game, see_invisible) == 846 + 4*(GROUND_ITEMS-16) + 2*(INVENTORY-16) && sizeof(Item) == 2,
+                  offsetof(Game, see_invisible) == 844 + 4*(GROUND_ITEMS-16) + 2*(INVENTORY-16) && sizeof(Item) == 2,
                   "saved entity layout changed");
     const Position corners[] = {{0, 0}, {MAP_W - 1, 0},
                                 {0, MAP_H - 1}, {MAP_W - 1, MAP_H - 1}};
@@ -146,8 +147,8 @@ void check_startup_save_state()
     game.magic = SAVE_MAGIC;
     game.version = SAVE_VERSION;
     game.valid = 0;
-    game.best_score = 321;
-    require(!restore_startup_save(true) && game.best_score == 321 &&
+    game.high_scores.score[0] = 321;
+    require(!restore_startup_save(true) && game.high_scores.score[0] == 321 &&
             game.magic == SAVE_MAGIC && game.version == SAVE_VERSION,
             "compatible completed save lost its best score");
 
@@ -156,20 +157,20 @@ void check_startup_save_state()
             "compatible active save was not offered as a continue");
 
     game.magic = 0;
-    require(!restore_startup_save(true) && game.best_score == 0,
+    require(!restore_startup_save(true) && game.high_scores.score[0] == 0,
             "incompatible save was not cleared");
 
     game.magic = SAVE_MAGIC;
     game.version = SAVE_VERSION - 1;
     game.valid = 1;
-    game.best_score = 321;
-    require(!restore_startup_save(true) && game.best_score == 0,
+    game.high_scores.score[0] = 321;
+    require(!restore_startup_save(true) && game.high_scores.score[0] == 0,
             "old save version was not cleared");
 
     game.magic = SAVE_MAGIC;
     game.version = SAVE_VERSION;
-    game.best_score = 321;
-    require(!restore_startup_save(false) && game.best_score == 0,
+    game.high_scores.score[0] = 321;
+    require(!restore_startup_save(false) && game.high_scores.score[0] == 0,
             "missing save was not cleared");
 }
 
@@ -222,15 +223,143 @@ void check_floor_generation_snapshots()
     require(matched, "floor generation snapshot changed");
 }
 
+static bool high_score_row(uint8_t row, uint16_t score, uint8_t cause)
+{
+    return game.high_scores.score[row] == score && high_score_cause(game.high_scores, row) == cause;
+}
+
+static void finish_run(uint16_t score, uint8_t cause)
+{
+    start_new(0x1234);
+    game.score = score;
+    finish(cause);
+}
+
+void check_high_score_table()
+{
+    game = {};
+    finish_run(0, CAUSE_QUIT);
+    require(high_score_row(0, 0, CAUSE_QUIT) && high_score_row(1, 0, CAUSE_NONE),
+            "first finished run did not take the top row");
+    finish_run(500, ORC);
+    finish_run(900, CAUSE_ESCAPED);
+    finish_run(100, CAUSE_STARVATION);
+    finish_run(500, LORD);
+    require(high_score_row(0, 900, CAUSE_ESCAPED) && high_score_row(1, 500, LORD) &&
+            high_score_row(2, 500, ORC) && high_score_row(3, 100, CAUSE_STARVATION),
+            "table is not best first, newest first among equal scores");
+    finish_run(50, CAUSE_WAND);
+    require(high_score_row(3, 100, CAUSE_STARVATION), "a lower score entered a full table");
+
+    // Compare packing against a plain model, with many ties and every cause.
+    game = {};
+    uint16_t scores[HIGH_SCORES] = {};
+    uint8_t causes[HIGH_SCORES] = {};
+    uint16_t random = 0x4312;
+    for(unsigned run = 0; run < 2000; ++run) {
+        random = static_cast<uint16_t>(random * 25173u + 13849u);
+        const uint16_t score = static_cast<uint16_t>((random >> 8) % (run < 1000 ? 8 : 65535));
+        const uint8_t cause = static_cast<uint8_t>(1 + run % (CAUSE_COUNT - 1));
+        finish_run(score, cause);
+        for(uint8_t row = 0; row < HIGH_SCORES; ++row)
+            if(score >= scores[row]) {
+                for(uint8_t i = HIGH_SCORES - 1; i > row; --i) {
+                    scores[i] = scores[i - 1]; causes[i] = causes[i - 1];
+                }
+                scores[row] = score; causes[row] = cause;
+                break;
+            }
+        for(uint8_t row = 0; row < HIGH_SCORES; ++row)
+            require(high_score_row(row, scores[row], causes[row]), "packed table differs from model");
+    }
+}
+
+// Each damage source records itself when it lands the final blow.
+void check_death_causes()
+{
+    auto doomed = [] {
+        start_new(0x1234);
+        std::memset(game.walls, 0, sizeof game.walls);
+        std::memset(game.monsters, 0, sizeof game.monsters);
+        std::memset(game.features, 0, sizeof game.features);
+        std::memset(game.ground, 0, sizeof game.ground);
+        game.door_count = 0;
+        game.offhand_slot = NONE;
+        game.player = {10, 10};
+        game.hp = 1;
+    };
+    auto died_of = [](uint8_t cause) {
+        return session.ended && run_result(session.end_cause) == DEATH &&
+               session.end_cause == cause && high_score_cause(game.high_scores, 0) == cause;
+    };
+    game = {};
+
+    doomed();
+    game.hunger = 0;
+    for(int turn = 0; turn < 8 && !session.ended; ++turn) end_turn();
+    require(died_of(CAUSE_STARVATION), "starvation cause");
+
+    doomed();
+    game.monsters[0] = {{11, 10}, ORC, 100, 0, {0, 0}, MON_AGGRO};
+    for(int turn = 0; turn < 500 && !session.ended; ++turn) { game.hp = 1; end_turn(); }
+    require(died_of(ORC), "monster cause");
+
+    const std::pair<uint8_t, uint8_t> traps[] = {
+        {FEATURE_SPIKE_TRAP, CAUSE_SPIKE_TRAP}, {FEATURE_POISON_DART_TRAP, CAUSE_DART_TRAP},
+        {FEATURE_FLAME_TRAP, CAUSE_FLAME_TRAP}, {FEATURE_FROST_TRAP, CAUSE_FROST_TRAP},
+        {FEATURE_MAGIC_DRAIN_TRAP, CAUSE_DRAIN_TRAP}, {FEATURE_RUST_TRAP, CAUSE_RUST_TRAP}};
+    for(auto [type, cause] : traps) {
+        for(int attempt = 0; attempt < 100; ++attempt) {
+            doomed();
+            game.features[0] = {game.player, type};
+            activate_entry_feature(0);
+            if(session.ended) break;
+        }
+        require(died_of(cause), "trap cause");
+    }
+
+    const std::pair<ItemType, uint8_t> consumed[] = {
+        {POTION_HARMING, CAUSE_HARM_POTION}, {POTION_FIRE, CAUSE_OWN_FIRE},
+        {SCROLL_FIRE, CAUSE_OWN_FIRE}};
+    for(auto [type, cause] : consumed) {
+        for(int attempt = 0; attempt < 100; ++attempt) {
+            doomed();
+            game.inventory[1] = {static_cast<uint8_t>(type), 1};
+            use_inventory(1);
+            if(session.ended) break;
+        }
+        require(died_of(cause), "item cause");
+    }
+
+    doomed();
+    game.known_spells = spell_bit(BLOOD_BOLT);
+    game.mana = 10;
+    cast_spell(BLOOD_BOLT, 1, 0);
+    require(died_of(CAUSE_BLOOD_MAGIC), "blood magic cause");
+
+    doomed();
+    game.inventory[1] = {AMULET_VAMPIRE, static_cast<uint8_t>(ITEM_CURSED | 1)};
+    game.amulet_slot = 1;
+    game.monsters[0] = {{11, 10}, TROLL, 200, 0, {0, 0}, MON_AGGRO};
+    for(int attempt = 0; attempt < 200 && !session.ended; ++attempt) attack_monster(0);
+    require(died_of(CAUSE_CURSED_AMULET), "cursed amulet cause");
+
+    doomed();
+    game.has_amulet = 1;
+    game.up = game.player;
+    require(take_stairs() && run_result(session.end_cause) == ESCAPED &&
+            high_score_cause(game.high_scores, 0) == CAUSE_ESCAPED, "escape cause");
+}
+
 void check_new_run_state()
 {
-    game.best_score = 321;
+    game.high_scores.score[0] = 321;
     game.score = 70;
     game.hp = 1;
     game.inventory[0] = {LONG_SWORD, 3};
-    session = {0, DEATH, true};
+    session = {0, CAUSE_QUIT, true};
     start_new(0x1234);
-    require(game.best_score == 321 && game.score == 0 &&
+    require(game.high_scores.score[0] == 321 && game.score == 0 &&
             game.hp == 18 && game.strength == 5 && game.dexterity == 4 &&
             game.magic_resistance == 2 && game.speed == 4 &&
             game.inventory[0].type == TORCH && game.offhand_slot == 0 && game.inventory[0].info == 175 &&
@@ -701,7 +830,7 @@ void check_rogue_progression()
         require(take_stairs(), "ascent stairs failed");
     }
     game.player = game.up;
-    require(take_stairs() && session.ended && session.result == ESCAPED &&
+    require(take_stairs() && session.ended && run_result(session.end_cause) == ESCAPED &&
             !game.valid, "returning with Yendor did not win");
 }
 
@@ -1898,7 +2027,7 @@ void check_vampire_amulet()
     game.random_state = hit_seed;
     move_player(1, 0);
     require(game.monsters[0].type == NO_MONSTER && game.hp == 0 &&
-            session.ended && session.result == DEATH && game.turns == 0,
+            session.ended && run_result(session.end_cause) == DEATH && game.turns == 0,
             "lethal cursed vampire drain did not end the run after a kill");
 }
 
@@ -2728,6 +2857,8 @@ int main(int argc, char** argv)
     check_startup_save_state();
     check_floor_generation_snapshots();
     check_new_run_state();
+    check_high_score_table();
+    check_death_causes();
     check_position_value_and_boundaries();
     check_inventory_view();
     check_stacked_ground_items();
@@ -2806,7 +2937,7 @@ int main(int argc, char** argv)
     game.hunger = 0;
     game.turns = 3;
     end_turn();
-    require(session.ended && session.result == DEATH && !game.valid,
+    require(session.ended && run_result(session.end_cause) == DEATH && !game.valid,
             "starvation death failed");
 
     std::puts("native game checks passed");

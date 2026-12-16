@@ -388,7 +388,7 @@ __attribute__((noinline)) void creature_fire(uint8_t attacker, uint8_t target) {
     animate_fire_burst(center);
     SIM_EVENT(sim::EventKind::MonsterAttack, attacker, game.monsters[attacker].type);
     fire_burst_damage(center, false);
-    if(square_contains(center, game.player, 1)) player_take_fire_damage(6 + roll(8), 12);
+    if(square_contains(center, game.player, 1)) player_take_fire_damage(6 + roll(8), 12, game.monsters[attacker].type);
 }
 __attribute__((noinline)) void creature_attack(uint8_t attacker, uint8_t target, bool magical) {
     if(attacker >= MONSTERS || target >= MONSTERS || friendly_slot(attacker) == friendly_slot(target) ||

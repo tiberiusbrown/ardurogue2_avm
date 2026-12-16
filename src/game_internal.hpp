@@ -35,7 +35,7 @@ void set_monster_effect(Monster& monster, MonsterEffect effect,
                         uint8_t duration);
 void defeat_monster(uint8_t index);
 void damage_monster(uint8_t index, uint8_t damage, bool player_attack);
-void hurt_player(uint8_t damage);
+void hurt_player(uint8_t damage, uint8_t cause);
 // Turn-free melee resolution; only successful hits activate weapon effects.
 void attack_monster(uint8_t index);
 void destroy_inventory_item(uint8_t slot);
@@ -55,8 +55,8 @@ uint8_t player_accuracy();
 uint8_t player_ranged_accuracy(uint8_t bow_type);
 uint8_t player_armor_rating();
 int8_t player_armor_enchant();
-void player_take_magic_damage(uint8_t damage, uint8_t power);
-void player_take_fire_damage(uint8_t damage, uint8_t power);
+void player_take_magic_damage(uint8_t damage, uint8_t power, uint8_t cause);
+void player_take_fire_damage(uint8_t damage, uint8_t power, uint8_t cause);
 void fire_burst_damage(Position center, bool player_attack,
                        uint8_t radius = 1, uint8_t minimum = 8,
                        uint8_t spread = 8);

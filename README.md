@@ -49,9 +49,9 @@ Arrows use all eight info bits as unsigned quantity
 known. Wands use four charge bits, three modifier bits,
 and an individual identification bit. Ground slots store coordinates and a
 complete item.
-Save version 33 stores one active floor and four companions in an 879-byte AVM `Game`. Generation
-uses one temporary feature descriptor and flash templates, with no room records.
-Version 32 and older saves are incompatible; no migration is attempted.
+Save version 34 stores one active floor, four companions and the high score table in an
+888-byte AVM `Game`. Generation uses one temporary feature descriptor and flash templates,
+with no room records. Version 33 and older saves are incompatible; no migration is attempted.
 Ammo, weapons and armor each occupy contiguous `ItemType` ranges. Inserting
 Ammo near Food and bows within Weapons shifts raw saved item IDs. Long sword and chain mail preserve
 the former generic equipment baselines. Equipment generation selects weighted
@@ -393,8 +393,11 @@ or target again; spells and wands that need neither take effect at once. Cursed
 and unreliable wands are never repeated. With nothing to repeat, A waits a turn.
 
 Saving exits to the title screen. Continuing consumes the save so a death
-cannot be undone by reloading it. A completed or abandoned run updates the
-best score. The inventory has 16 slots. Dropped items occupy an available empty
+cannot be undone by reloading it. Every finished run, including an abandoned
+one, competes for the four-row high score table. The title and end screens show
+each row's score and how the run ended, in words such as "Killed by a
+rattlesnake", "Starved to death" or "Escaped with the Amulet!". The end screen
+also describes the run that just ended and highlights its row. The inventory has 16 slots. Dropped items occupy an available empty
 ground slot on the active floor; one slot remains reserved for the Lord's
 Amulet drop until it dies. Compatible food, arrows, potions, and scrolls merge into
 ground stacks when possible. If the ground cannot hold an item, the game asks for an
@@ -490,12 +493,13 @@ Light circles use a half-tile radius bias: radius one covers all eight adjacent
 tiles, and larger radii have wider edges at their cardinal extremes. Radius zero
 still shows only the player's tile; walls and closed doors still block rays.
 
-The AVM build uses an 879-byte saved layout and two-byte items, eight-byte
-monsters, and four-byte ground items. The companion build has a complete
-256-byte production and benchmark maximum stack bound and zero analysis gaps within the 256-byte VM
-stack. Future changes must continue checking the linker report. Rendering
-reuses transient row scratch outside the saved layout and preserves explored
-terrain separately from current sight. See the [companion report](docs/PETS-RESULTS.md)
+The AVM build uses an 888-byte saved layout and two-byte items, eight-byte
+monsters, and four-byte ground items. The production and benchmark builds have a
+complete 232-byte maximum stack bound and zero analysis gaps within the 256-byte
+VM stack. Future changes must continue checking the linker report. The dungeon
+view takes no static RAM for its working buffers: it borrows the screen buffer's
+top-right corner, which is cleared before the stats are drawn there. Explored
+terrain is preserved separately from current sight. See the [companion report](docs/PETS-RESULTS.md)
 for RAM, flash, final-ELF benchmarks and paired balance validation.
 
 
@@ -504,5 +508,5 @@ Chain Lightning, Slumber and Blood Bolt append IDs 11–15; the original eleven
 retain their costs and mechanics. Four companion summons append IDs 16–19.
 Blood Bolt explicitly costs 3 MP and 3 current
 HP and can kill its caster. The [spell guide](docs/SPELLS.md) contains all exact
-effects, study durations and generation weights. Save version 33 rejects older
-raw layouts after adding companions, taming items, and a 32-bit spell mask; the saved Game is 879 bytes.
+effects, study durations and generation weights. Save version 34 rejects older
+raw layouts; the saved Game is 888 bytes.

@@ -125,7 +125,7 @@ blindness, confusion and lifecycle transitions also stop study. Progress resets
 to zero; ordinary turns, damage and resource costs remain spent.
 
 Progress is transient session state. Save/exit and resume cancel study while
-retaining the book. MP and known spells persist. Save version 33 rejects older
+retaining the book. MP and known spells persist. Save version 34 rejects older
 versions under the existing no-migration policy.
 
 ## Controls

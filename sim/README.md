@@ -113,8 +113,8 @@ Existing files changed: root `README.md` links these instructions; root
 `CMakeLists.txt` adds the host-only subdirectory
 and the production hook-header build dependency; `src/state.cpp`,
 `src/combat.cpp`, `src/items.cpp`, `src/world_gen.cpp` gain gated hooks.
-Instrumentation adds no saved fields. Current gameplay uses save version 33 and
-an 879-byte AVM `Game`; companions add 32 monster bytes and expand spell knowledge
+Instrumentation adds no saved fields. Current gameplay uses save version 34 and
+an 888-byte AVM `Game`; companions add 32 monster bytes and expand spell knowledge
 by two bytes. See [the companion guide](../docs/PETS.md) and [the magic guide](../docs/SPELLS.md).
 
 The simulator library compiles and links `state.cpp`, `combat.cpp`,

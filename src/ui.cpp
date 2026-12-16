@@ -546,7 +546,7 @@ __attribute__((noinline)) InputAction handle_input(uint8_t buttons)
             case MENU_ABANDON:
                 render_play();
                 if(yesno(F("Abandon this game?")))
-                    finish(ABANDONED);
+                    finish(CAUSE_QUIT);
                 break;
             }
             ui.dirty = true;

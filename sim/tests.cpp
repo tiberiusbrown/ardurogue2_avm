@@ -186,7 +186,7 @@ void hooks() {
     game.inventory[0]={FOOD,2}; Action eat; eat.kind=ActionKind::Use; eat.slot=0; check(dispatch(eat),"food failed");
     check(c.data.items[FOOD].used==1 && c.data.items[FOOD].consumed==1,"food use/consumption wrong");
     game.hp=2;
-    { DamageScope damage(Cause::Monster,DRAGON); hurt_player(250); }
+    { DamageScope damage(Cause::Monster,DRAGON); hurt_player(250, DRAGON); }
     check(c.data.death_cause=="DRAGON" && c.data.monsters[DRAGON].deaths==1 &&
         c.data.monsters[DRAGON].player_damage==2,"death attribution/actual damage wrong");
 }
@@ -500,7 +500,7 @@ void experiments() {
 }
 int main() {
     try {
-        static_assert(offsetof(Game,see_invisible)==846 + 4*(GROUND_ITEMS-16) + 2*(INVENTORY-16) && SAVE_VERSION==33,"native saved layout changed");
+        static_assert(offsetof(Game,see_invisible)==844 + 4*(GROUND_ITEMS-16) + 2*(INVENTORY-16) && SAVE_VERSION==34,"native saved layout changed");
         check_magic_expansion_telemetry(); monster_trap_slot_reuse(); monster_trap_forced_holy_reuse(); monster_trap_telemetry(); check_v2_policy(); balance_controls(); determinism(); entry_state_report(); sacrifice_accounting(); policy_regressions(); path_and_dispatch(); hooks(); wand_identity(); consumable_policy_and_telemetry(); safety(); competence(); experiments();
         std::cout << "simulator checks passed\n"; return 0;
     } catch(const std::exception& e) { std::cerr << e.what() << '\n'; return 1; }

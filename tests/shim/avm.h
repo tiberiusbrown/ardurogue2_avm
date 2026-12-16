@@ -14,6 +14,9 @@
 #define AVM_BUTTON_R 32
 #define AVM_TEXT_BLACK_TRANSPARENT 0
 #define AVM_TEXT_OVERWRITE 1
+#define AVM_TEXT_WHITE_TRANSPARENT 2
+#define AVM_FONT_BR5D 0
+#define AVM_FONT_BIRCHLEAF 1
 #define snprintf_P snprintf
 
 struct AvmTextCursor { int16_t x; };
@@ -106,3 +109,6 @@ inline void avm_draw_sprite_erase(int16_t x, int16_t y,
                                   const uint8_t* sprite, uint16_t frame)
 { avm_test_sprite(x, y, sprite, frame, 2); }
 inline void avm_set_text_mode(uint8_t) {}
+inline void avm_set_text_font(uint8_t) {}
+inline uint16_t avm_text_width_P(const char* text)
+{ return static_cast<uint16_t>(strlen(text) * 4); }

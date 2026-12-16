@@ -11,7 +11,7 @@ namespace rogue {
 #if defined(__AVM__)
 Game game __attribute__((section(".saved"))) = {};
 #endif
-Session session = {NONE, DEATH, false};
+Session session = {NONE, CAUSE_NONE, false};
 
 uint16_t next_random(uint16_t& state)
 {
@@ -310,12 +310,10 @@ void gain_xp(uint8_t amount)
 
 void start_new(uint16_t seed)
 {
-    uint16_t best = game.best_score;
-    memset(&game, 0, sizeof(game));
+    memset(&game, 0, offsetof(Game, high_scores));
     game.magic = SAVE_MAGIC;
     game.version = SAVE_VERSION;
     game.valid = 1;
-    game.best_score = best;
     game.run_seed = seed ? seed : 0xace1;
     game.random_state = game.run_seed;
     game.hp = game.max_hp = 18;
@@ -333,18 +331,37 @@ void start_new(uint16_t seed)
     game.inventory[0] = {TORCH, light_initial_fuel(TORCH)};
     game.offhand_slot = 0;
     make_floor();
-    session = {NONE, DEATH, false};
+    session = {NONE, CAUSE_NONE, false};
 }
 
-void finish(RunResult result)
+// A new run ranks above earlier runs with the same score.
+static void record_high_score(uint16_t score, uint8_t cause)
+{
+    HighScores& board = game.high_scores;
+    uint8_t row = 0;
+    while(row < HIGH_SCORES && score < board.score[row]) ++row;
+    if(row == HIGH_SCORES) return;
+    for(uint8_t i = HIGH_SCORES - 1; i > row; --i) board.score[i] = board.score[i - 1];
+    board.score[row] = score;
+    // Open a six-bit gap at this row; the last row's cause falls off the top.
+    const uint8_t shift = static_cast<uint8_t>(6 * row);
+    const uint32_t causes = packed_causes(board);
+    const uint32_t above = causes & ((static_cast<uint32_t>(1) << shift) - 1);
+    const uint32_t packed = above | static_cast<uint32_t>(cause) << shift |
+                            (causes >> shift) << (shift + 6);
+    board.causes[0] = static_cast<uint8_t>(packed);
+    board.causes[1] = static_cast<uint8_t>(packed >> 8);
+    board.causes[2] = static_cast<uint8_t>(packed >> 16);
+}
+
+void finish(uint8_t cause)
 {
     cancel_study(false);
-    SIM_EVENT(sim::EventKind::Finished, NONE, result);
-    if(game.score > game.best_score)
-        game.best_score = game.score;
+    SIM_EVENT(sim::EventKind::Finished, NONE, run_result(cause));
+    record_high_score(game.score, cause);
     game.valid = 0;
     session.ended = true;
-    session.result = result;
+    session.end_cause = cause;
 }
 
 void change_floor(int8_t delta)
@@ -366,7 +383,7 @@ bool take_stairs()
             return false;
         }
         if(game.floor) change_floor(-1);
-        else finish(ESCAPED);
+        else finish(CAUSE_ESCAPED);
         return true;
     }
     if(!game.has_amulet && game.floor < FLOORS - 1 &&

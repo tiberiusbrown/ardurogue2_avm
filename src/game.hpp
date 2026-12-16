@@ -5,7 +5,7 @@
 namespace rogue {
 
 void start_new(uint16_t seed);
-void finish(RunResult result);
+void finish(uint8_t cause); // A DeathCause.
 uint8_t monster_at(Position pos);
 uint8_t item_at(Position pos);
 uint8_t ground_item_before(Position pos, uint8_t before);
