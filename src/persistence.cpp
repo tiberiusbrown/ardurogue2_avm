@@ -20,13 +20,13 @@ bool restore_startup_save(bool loaded)
 #if defined(__AVM__)
 bool load_saved_game()
 {
-    return restore_startup_save(avm_save_exists() && avm_load());
+    return restore_startup_save(avm_load(&game, sizeof(game)));
 }
 
 void invalidate_saved_game()
 {
     game.valid = 0;
-    avm_save();
+    avm_save(&game, sizeof(game));
 }
 
 void resume_saved_game()
@@ -39,12 +39,12 @@ void save_resumable_game()
 {
     cancel_study(false);
     game.valid = 1;
-    avm_save();
+    avm_save(&game, sizeof(game));
 }
 
 void save_finished_game()
 {
-    avm_save();
+    avm_save(&game, sizeof(game));
 }
 #endif
 

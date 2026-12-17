@@ -10,7 +10,7 @@
 namespace rogue {
 
 #if defined(__AVM__)
-Game game __attribute__((section(".saved"))) = {};
+Game game = {};
 #endif
 Session session = {NONE, CAUSE_NONE, false};
 
