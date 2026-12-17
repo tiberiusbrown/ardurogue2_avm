@@ -64,6 +64,8 @@ add_test(NAME format_native COMMAND format_native)
 add_executable(ui_native
     ui_native.cpp
     ../src/ui.cpp
+    ../src/help.cpp
+    ../src/text.cpp
     ../src/features.cpp
     ../src/state.cpp
     ../src/combat.cpp
@@ -82,6 +84,8 @@ add_test(NAME ui_native COMMAND ui_native)
 add_executable(render_native
     render_native.cpp
     ../src/ui.cpp
+    ../src/help.cpp
+    ../src/text.cpp
     ../src/render.cpp
     ../src/status.cpp
     ../src/features.cpp

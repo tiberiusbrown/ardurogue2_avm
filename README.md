@@ -4,9 +4,9 @@ Complete input-to-render turn benchmarks and the 100 ms performance
 limit are documented in [bench/README.md](bench/README.md).
 The free-form dungeon generator, validation measurements, and example maps
 are documented in [docs/floor-generation.md](docs/floor-generation.md).
-The deterministic host-native autoplay simulator, CLI, telemetry and fixed-seed
+The deterministic host-native autoplay simulator, CLI, telemetry, and fixed-seed
 validation are documented in [sim/README.md](sim/README.md).
-The player-observation agent, runtime preferences and evolutionary tuner are
+The player-observation agent, runtime preferences, and evolutionary tuner are
 documented in [docs/EXPLORER_AGENT.md](docs/EXPLORER_AGENT.md).
 Run `python sim/check_balance.py` for a 10,000-seed balance scorecard with
 floor mortality band checks; setup and options are in [sim/BALANCE.md](sim/BALANCE.md#human-readable-10k-scorecard).
@@ -17,12 +17,12 @@ turn-based dungeon crawl for a 128x64 monochrome screen.
 ## Game
 
 Every character starts with an equipped torch. Innate sight is one tile; lights,
-rings of illumination and amulets of brilliance add sight, capped at six tiles.
+rings of illumination, and amulets of brilliance add sight, capped at six tiles.
 Blindness temporarily reduces sight to the player's tile while explored terrain
 remains remembered. The Character screen shows effective light radius. The
 offhand slot accepts one light or shield, with no bow or two-handed weapon
 restriction.
-Candles, torches and lanterns burn probabilistically on elapsed turns; inventory
+Candles, torches, and lanterns burn probabilistically on elapsed turns; inventory
 labels show approximate remaining turns. Shields add intrinsic defense and share
 ordinary equipment enchantment and curse rules. See the mechanics, validation,
 and balance measurements in [the implementation report](docs/LIGHTING_OFFHAND_BLINDNESS.md).
@@ -52,10 +52,10 @@ Arrows use all eight info bits as unsigned quantity
 known. Wands use four charge bits, three modifier bits,
 and an individual identification bit. Ground slots store coordinates and a
 complete item.
-Save version 35 stores one active floor, four companions and the high score table in an
+Save version 35 stores one active floor, four companions, and the high score table in an
 890-byte AVM `Game`. Generation uses one temporary feature descriptor and flash templates,
 with no room records. Version 33 and older saves are incompatible; no migration is attempted.
-Ammo, weapons and armor each occupy contiguous `ItemType` ranges. Inserting
+Ammo, weapons, and armor each occupy contiguous `ItemType` ranges. Inserting
 Ammo near Food and bows within Weapons shifts raw saved item IDs. Long sword and chain mail preserve
 the former generic equipment baselines. Equipment generation selects weighted
 subtypes with independent enchantment and curse rolls. The former attack and
@@ -89,13 +89,13 @@ Lord are never sealed off, but other parts of a floor can be, and a teleport can
 put you inside one.
 
 Walk into a closed door to open it. **Close Door** shuts an open door directly
-above, below or beside you. With one such door it closes at once; with several it
+above, below, or beside you. With one such door it closes at once; with several it
 asks for a direction. An item or creature in the doorway blocks it. Closing
 takes a turn, and a closed door blocks sight and projectiles. Capable enemies
 can open it again.
 
 Every character starts with Magic Dart and 6/6 MP. Learn nineteen other spells from
-five fixed themed, nonstacking spellbooks through 40–80 ordinary turns of study.
+five fixed themed, nonstacking spellbooks through 40 or 60 ordinary turns of study.
 Prepare food and light, choose a quiet location, and press B to cancel between
 animated study updates. Any gameplay message interrupts learning and keeps the
 book. **Cast Spell** is third in the action menu, and A in the dungeon casts the
@@ -104,12 +104,12 @@ regenerates silently every 16 nonstarving turns, or every 8 with Meditation
 (every 32 when cursed). Mana Restoration potions recover 50–100% of maximum MP.
 Use Item opens a book member menu; each spell requires separate study and a
 book remains until all its spells are learned. HP amulet regeneration is silent. See the complete roster, targeting,
-controls and validation in [the magic guide](docs/SPELLS.md).
+controls, and validation in [the magic guide](docs/SPELLS.md).
 
 Up to four persistent companions follow, swap places with you, fight nearby
 hostiles, and recall when stranded. Learn Summon Hound/Spider/Wisp/Golem from
 the reliably early Book of Companions, tame eligible creatures with scrolls,
-thrown Friendship potions or Domination wands, feed a wandering dog a food
+thrown Friendship potions, or Domination wands, feed a wandering dog a food
 ration, or receive an altar companion. Companions never strike passive monsters,
 and a companion's strike makes its target aggressive.
 Use **Companions** to inspect HP and conditions or confirm permanent dismissal.
@@ -203,7 +203,7 @@ A physical attack works the same way for both sides:
 The player's Aim is DEX plus the level bonus and rings of attack. Dodge is DEX
 plus the Dodge of everything worn. A monster's DEX is both its Aim and its
 Dodge, its damage is its STR plus 0..2, and its armor is its Defense. The
-Strength bonus is -2 at STR 1-2, -1 at 3-4, 0 at 5-6, +1 at 7-8, +2 at 9-10 and
+Strength bonus is -2 at STR 1-2, -1 at 3-4, 0 at 5-6, +1 at 7-8, +2 at 9-10, and
 +3 at 11 or more.
 
 Weapon families each have one trait:
@@ -223,7 +223,7 @@ Weapon families each have one trait:
 
 Unarmed attacks deal 1-3. Thrown arrows without a bow deal 1-2 at range 3.
 
-Body armor, helms and boots each have their own slot. Helms and boots are
+Body armor, helms, and boots each have their own slot. Helms and boots are
 listed with Armor in the inventory and share its map icon.
 
 | Body armor | Defense | Dodge |
@@ -237,7 +237,7 @@ listed with Armor in the inventory and share its map icon.
 | Dragonhide (artifact) | 4 | +1, and fireproof |
 | Titan Plate (artifact) | 7 | -2 |
 
-| Shield, helm or boots | Defense | Dodge | Other |
+| Shield, helm, or boots | Defense | Dodge | Other |
 | --- | --- | --- | --- |
 | Buckler | 1 | +1 | |
 | Round shield | 2 | 0 | |
@@ -254,14 +254,14 @@ listed with Armor in the inventory and share its map icon.
 | Winged Boots (artifact) | 0 | +1 | Float over traps |
 
 Cursed gear cannot be removed, and a cursed artifact usually turns its special
-effect against you. Weapons, body armor, shields, helms and boots can all be
+effect against you. Weapons, body armor, shields, helms, and boots can all be
 enchanted from -3 to +3, which adds directly to damage or Defense. Generated
-enchantment is -2 at 5%, -1 at 10%, 0 at 70%, +1 at 10% and +2 at 5%, with a
+enchantment is -2 at 5%, -1 at 10%, 0 at 70%, +1 at 10%, and +2 at 5%, with a
 separate one-in-eight curse roll.
 
 Identified gear and lights carry their numbers in their names, in lists and in
 messages: `long sword +1 (4-7 +1 def)`, `chain mail (3 def +1 dodge)`,
-`miner's helm (1 def +1 light)`, `lantern (+3 light)`. Putting on gear, a ring
+`miner's helm (1 def +1 light)`, `lantern (+3 light)`. Putting on gear, a ring,
 or an amulet with a special effect also says what it does, such as "Your
 footsteps become softer." or "You become immune to fire." The inventory adds a
 line under the list saying what the selected item does. In lists a small square
@@ -271,14 +271,14 @@ in the margin marks gear in use and `!` marks a known curse.
 
 Choose **Throw/Shoot**, select arrows (the Ammo group precedes Potions), then
 press a cardinal direction. Every accepted shot consumes an arrow and a turn,
-including misses, empty shots and blockers; arrows are not recovered. A shot
-stops at the first monster, wall or closed door and passes open doors.
+including misses, empty shots, and blockers; arrows are not recovered. A shot
+stops at the first monster, wall, or closed door and passes open doors.
 
 Inventory holds one stack per item type: up to 255 arrows or 63 food rations,
-potions or scrolls. A pickup fills the existing stack and leaves excess on the
+potions, or scrolls. A pickup fills the existing stack and leaves excess on the
 ground; a full stack refuses further pickups. The 91-outcome supply roll
 allocates Food 15, Arrows 5, Potions 20, Scrolls 8, Weapons 8, Armor 6, Helms
-3, Boots 3, Wands 4, Rings 2, Amulets 2, Lights 10 and Shields 5.
+3, Boots 3, Wands 4, Rings 2, Amulets 2, Lights 10, and Shields 5.
 
 ### Artifacts and relics
 
@@ -301,7 +301,7 @@ See [the artifact list](docs/ARTIFACTS.md).
 
 With the Amulet, each floor holds 8 monsters from its own table, with at least
 8 STR and 18 HP each. The game announces each stretch: the Lord's guard, war
-drums, the rising dead, a pack, spiders, a rabble and finally a dragon at the
+drums, the rising dead, a pack, spiders, a rabble, and finally a dragon at the
 exit. The beasts that can be companions hunt the Amulet's bearer.
 
 ### Controls
@@ -313,7 +313,7 @@ exit. The beasts that can be companions hunt the Amulet's bearer.
 | Dungeon | Direction pad | Move, attack, or open a door |
 | Dungeon | Move onto an item | Prompt to pick up each item on the tile, topmost first |
 | Dungeon | Move onto stairs | Prompt to take the stairs |
-| Dungeon | A | Repeat the last spell, wand, shot, throw or equipment action |
+| Dungeon | A | Repeat the last spell, wand, shot, throw, or equipment action |
 | Item selection (Use Item) | A on gear in use | Put it away or take it off |
 | Pickup or stairs prompt | A/B | Confirm or cancel the action |
 | Dungeon | B | Open the action menu |
@@ -337,11 +337,22 @@ exit. The beasts that can be companions hunt the Amulet's bearer.
 
 The action menu covers only the right half of the screen, so the dungeon stays
 visible behind it. It opens on the **Actions** page: Wait/Search, Use Item, Cast
-Spell, Throw/Shoot, Drop Item and Close Door. The **Game** page holds Character,
-Full Map, Companions, Save & Exit and Abandon Game. An inverted bar marks the
-selected entry.
+Spell, Throw/Shoot, Drop Item, and Close Door. The **Game** page holds Character,
+Full Map, Companions, Help, Save & Exit, and Abandon Game. An inverted bar marks
+the selected entry.
 
-A repeats a spell, wand or shot by asking for its direction or
+**Help** is a library of seven categories (Basics, Survival, Combat, Gear, Items,
+Magic & Friends, and The Dungeon), each holding a few short topics. Up/Down and A
+choose a category and then a topic; on a page, A or the direction pad turns
+pages; B goes back one level and finally returns to the menu. Reading takes no
+turn. Each topic is one flash string in `src/help.cpp`, word-wrapped and split
+into screens as it is drawn by `src/text.cpp`: `\n` ends a line, and an empty
+line separates blocks, which are kept whole on a screen where they fit. Help
+explains how things work in general and leaves item statistics and exact numbers
+for the player to discover. The native tests check that no word is lost or runs
+off the screen.
+
+A repeats a spell, wand, or shot by asking for its direction or
 target again; spells and wands that need neither take effect at once. Cursed
 and unreliable wands are never repeated. With nothing to repeat, A waits a turn.
 Repeating never removes a weapon or worn gear. At startup the game waits for A
@@ -351,17 +362,17 @@ Saving exits to the title screen. Continuing consumes the save so a death
 cannot be undone by reloading it. Every finished run, including an abandoned
 one, competes for the four-row high score table. The title and end screens show
 each row's score and how the run ended, in words such as "Killed by a
-rattlesnake", "Starved to death" or "Escaped with the Amulet!". The end screen
-also describes the run that just ended and highlights its row. The inventory has 16 slots. Dropped items occupy an available empty
+rattlesnake", "Starved to death", or "Escaped with the Amulet!". The end screen
+also describes the run that just ended and highlights its row. The inventory has 20 slots. Dropped items occupy an available empty
 ground slot on the active floor; one slot remains reserved for the Lord's
 Amulet drop until it dies. Compatible food, arrows, potions, and scrolls merge into
 ground stacks when possible. If the ground cannot hold an item, the game asks for an
 explicit discard confirmation. The amulet cannot be dropped.
 
-The dungeon screen shows dungeon depth, player level, health and mana above a
+The dungeon screen shows dungeon depth, player level, health, and mana above a
 word-wrapped status area. **Hungry** appears beside the level when food runs low,
 with a one-time message, and changes to **Starving** when it runs out. The
-Character screen lists experience, combat statistics, light radius, food and
+Character screen lists experience, combat statistics, light radius, food, and
 active conditions. Messages from one action, including enemy responses,
 accumulate there; the next action clears them. Longer messages pause at
 `[more]` until A is pressed.
@@ -387,14 +398,14 @@ automatically before building this project.
 ## Source layout
 
 Twenty map features include ten reusable hidden traps, nine single-use
-interactive objects and a reusable holy symbol. Wait/Search can discover adjacent
+interactive objects, and a reusable holy symbol. Wait/Search can discover adjacent
 traps (and always finds adjacent hidden doors); movement triggers traps and
 offers object prompts before the enemy turn.
 Monsters also trigger traps on movement and final knockback landings. They do
 not avoid known traps; environmental kills grant no player XP/score. Visible
 activations reveal traps without exposing invisible monster identities.
 See [map features and validation](docs/MAP_FEATURES.md) for the full roster,
-generation, save encoding and simulator results.
+generation, save encoding, and simulator results.
 
 `src/model.hpp` defines the saved game layout. `src/game.hpp` exposes gameplay
 actions, and `src/game_internal.hpp` shares helpers between gameplay modules.
@@ -407,7 +418,9 @@ adds loops, and chooses doors/stairs; `src/world_gen_population.cpp` populates
 entities independently. `src/world_gen_templates.hpp` holds packed flash data.
 These modules compile into the native test program.
 `src/persistence.cpp` handles save policy, `src/status.cpp` formats messages,
-`src/render.cpp` draws the display, and `src/ui.cpp` handles controls and modes.
+`src/render.cpp` draws the display, `src/text.cpp` word-wraps flash text,
+`src/help.cpp` holds the in-game help, and `src/ui.cpp` handles controls and
+modes.
 `src/main.cpp` initializes the app and runs the outer event loop. The AVM has
 a separate 256-byte stack and 1024 bytes of global memory.
 
@@ -420,7 +433,7 @@ ctest --test-dir build/native -C RelWithDebInfo --output-on-failure
 ```
 
 The native suite includes deterministic range/overflow checks, hit chance,
-Strength and Defense arithmetic, weapon traits, helms, boots and relics,
+Strength and Defense arithmetic, weapon traits, helms, boots, and relics,
 paired-seed melee/ring/MR/fire checks, equipment encoding, bounded rolls,
 scroll/curse and pickup/drop checks, generic predicates and grouping, strength
 potion caps, generation distributions and curse independence across 4,096 seeds
@@ -447,13 +460,13 @@ VM stack. Future changes must continue checking the linker report. The dungeon
 view takes no static RAM for its working buffers: it borrows the screen buffer's
 top-right corner, which is cleared before the stats are drawn there. Explored
 terrain is preserved separately from current sight. See the [companion report](docs/PETS-RESULTS.md)
-for RAM, flash, final-ELF benchmarks and paired balance validation.
+for RAM, flash, final-ELF benchmarks, and paired balance validation.
 
 
 The learned magic roster now contains twenty spells. Fireburst, Phase Step,
-Chain Lightning, Slumber and Blood Bolt append IDs 11–15; the original eleven
+Chain Lightning, Slumber, and Blood Bolt append IDs 11–15; the original eleven
 retain their costs and mechanics. Four companion summons append IDs 16–19.
 Blood Bolt explicitly costs 3 MP and 3 current
 HP and can kill its caster. The [spell guide](docs/SPELLS.md) contains all exact
-effects, study durations and generation weights. Save version 35 rejects older
+effects, study durations, and generation weights. Save version 35 rejects older
 raw layouts; the saved Game is 890 bytes.

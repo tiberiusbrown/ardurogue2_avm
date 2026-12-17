@@ -4,17 +4,21 @@
 #include "features.hpp"
 #include "feature_icons.hpp"
 #include "game_internal.hpp"
+#include "help.hpp"
 #include "render.hpp"
 #include "status.hpp"
 #include "status_advances.hpp"
+#include "text.hpp"
 #include "ui.hpp"
 #include "world.hpp"
 
+#include <algorithm>
 #include <cstdio>
 #include <cstring>
 #include <initializer_list>
 #include <string>
 #include <utility>
+#include <vector>
 
 uint8_t __avm_framebuffer[1024] = {};
 void (*avm_test_text_hook)(int16_t, int16_t, const char*) = nullptr;
@@ -948,13 +952,21 @@ static bool check_book_render() {
 static std::string screen_text;
 static bool screen_in_bounds;
 static int16_t screen_min_x;
+// Width of one line in the gameplay font, whatever the shim's characters are.
+static unsigned font_width(const std::string& line)
+{
+    unsigned width = 0;
+    for(char c : line) width += rogue::STATUS_ADVANCES[static_cast<uint8_t>(c)];
+    return width;
+}
+
 static void capture_screen_text(int16_t x, int16_t y, const char* text)
 {
     if(x >= 128) return; // Offscreen width measurement.
     screen_text += text;
     screen_text += '|';
     screen_in_bounds = screen_in_bounds && x >= screen_min_x && y >= 5 && y <= 63 &&
-        x + int(std::strlen(text)) * 4 <= 128;
+        x + static_cast<int>(font_width(text)) <= 128;
 }
 static std::string capture_screen(int16_t min_x)
 {
@@ -990,9 +1002,138 @@ static bool check_action_menu()
     for(unsigned page = 0; page < 8; ++page)
         if(std::memcmp(dungeon + page * 128, __avm_framebuffer + page * 128, 65)) return false;
     ui.selection = MENU_ABANDON;
-    return capture_screen(65) == "<|Game|>|Character|Full Map|Companions|Save & Exit|Abandon Game|" &&
+    return capture_screen(65) == "<|Game|>|Character|Full Map|Companions|Help|Save & Exit|Abandon Game|" &&
         screen_in_bounds && only_bar(MENU_ABANDON - MENU_ACTIONS) &&
         !std::memcmp(&before, &game, sizeof game);
+}
+
+// The words drawn on a screen, in order.
+struct DrawnWord {
+    int x, y;
+    std::string text;
+};
+static std::vector<DrawnWord> drawn_words;
+static void capture_word(int16_t x, int16_t y, const char* text)
+{
+    drawn_words.push_back({x, y, text});
+}
+// A black rectangle erases the words on the lines it covers.
+static void erase_words(int16_t, int16_t top, bool white)
+{
+    if(white || !top) return; // A screen clear precedes the words.
+    drawn_words.erase(std::remove_if(drawn_words.begin(), drawn_words.end(),
+        [top](const DrawnWord& word) { return word.y - 5 >= top; }), drawn_words.end());
+}
+static void capture_words(bool on)
+{
+    avm_test_text_hook = on ? capture_word : nullptr;
+    avm_test_rect_hook = on ? erase_words : nullptr;
+}
+
+// Draws one page of a flash string and lists where its words went, as "x,y word|".
+static std::string wrapped(const char* text, uint8_t page, uint8_t rows, uint8_t& pages)
+{
+    drawn_words.clear();
+    capture_words(true);
+    pages = rogue::draw_wrapped_text(text, page, 1, 15, rows);
+    capture_words(false);
+    std::string result;
+    for(const DrawnWord& word : drawn_words)
+        result += std::to_string(word.x) + "," + std::to_string(word.y) + " " + word.text + "|";
+    return result;
+}
+
+// Lines, pages, blocks that stay whole and the indent under list entries.
+static bool check_wrapping()
+{
+    const std::string wide(14, 'W'); // Two do not fit on one line.
+    const std::string after = std::to_string(1 + font_width("a") + 2);
+    bool passed = true;
+    const auto expect = [&](const std::string& text, uint8_t page, uint8_t rows,
+                            uint8_t pages, const std::string& words) {
+        uint8_t count = 0;
+        const std::string result = wrapped(text.c_str(), page, rows, count);
+        if(count == pages && result == words) return;
+        std::fprintf(stderr, "wrapping \"%s\" page %u of %u drew %s\n", text.c_str(),
+                     static_cast<unsigned>(page), static_cast<unsigned>(count), result.c_str());
+        passed = false;
+    };
+    expect("a  b", 0, 7, 1, "1,15 a|" + after + ",15 b|");
+    expect(wide + " " + wide, 0, 7, 1, "1,15 " + wide + "|1,22 " + wide + "|");
+    expect(wide + " " + wide + "\nb", 0, 7, 1,
+           "1,15 " + wide + "|6,22 " + wide + "|1,29 b|");
+    expect("a\n\nb\nc", 0, 4, 1, "1,15 a|1,29 b|1,36 c|");
+    // The second block moves to a new page whole, with no empty line above it.
+    expect("a\nb\n\nc\nd", 0, 4, 2, "1,15 a|1,22 b|");
+    expect("a\nb\n\nc\nd", 1, 4, 2, "1,15 c|1,22 d|");
+    // A block that spills onto the page asked for leaves nothing behind there.
+    expect("a\nb\nc\n\nd\ne\nf", 1, 5, 2, "1,15 d|1,22 e|1,29 f|");
+    // One too tall for any page runs on.
+    expect("a\nb\nc", 1, 2, 2, "1,15 c|");
+    return passed;
+}
+
+// Every help screen fits and loses no words.
+static bool check_help()
+{
+    using namespace rogue;
+    bool fits = check_wrapping();
+    const auto check = [&](const char* what, const std::string& line, unsigned limit) {
+        const unsigned width = font_width(line);
+        if(width <= limit) return;
+        std::fprintf(stderr, "help %s is %u px, over %u: %s\n", what, width, limit, line.c_str());
+        fits = false;
+    };
+    const auto words_of = [](const std::string& text) {
+        std::string words, word;
+        for(char c : text + " ") {
+            if(c != ' ' && c != '\n') word += c;
+            else if(!word.empty()) {
+                words += word + " ";
+                word.clear();
+            }
+        }
+        return words;
+    };
+    for(uint8_t c = 0; c < HELP_CATEGORIES; ++c) {
+        const HelpCategory& category = help_categories[c];
+        check("category", category.title, 124);
+        render_help(0, c, 0, 0);
+        for(uint8_t t = 0; t < category.topic_count; ++t) {
+            const HelpTopic& topic = category.topics[t];
+            check("topic title", topic.title, 110); // The page number sits after it.
+            render_help(1, c, t, 0);
+            std::string shown;
+            uint8_t pages = 1;
+            for(uint8_t page = 0; page < pages && page < 9; ++page) {
+                drawn_words.clear();
+                capture_words(true);
+                pages = render_help(2, c, t, page);
+                capture_words(false);
+                int right = 0, baseline = 0;
+                for(const DrawnWord& word : drawn_words) {
+                    if(word.y == 6) continue; // The title and page number.
+                    shown += word.text + " ";
+                    const int end = word.x + static_cast<int>(font_width(word.text));
+                    if(word.y < 15 || word.y >= 15 + 7 * HELP_LINES || (word.y - 15) % 7 ||
+                       word.y < baseline || word.x < 1 || end > 128 ||
+                       (word.y == baseline && word.x < right + 2)) {
+                        std::fprintf(stderr, "help %s misplaces \"%s\" at %d,%d\n", topic.title,
+                                     word.text.c_str(), word.x, word.y);
+                        fits = false;
+                    }
+                    baseline = word.y;
+                    right = end;
+                }
+            }
+            if(pages > 9 || shown != words_of(topic.text)) {
+                std::fprintf(stderr, "help %s has %u pages or loses words\n", topic.title,
+                             static_cast<unsigned>(pages));
+                fits = false;
+            }
+        }
+    }
+    return fits;
 }
 
 static bool check_spell_list()
@@ -1005,7 +1146,8 @@ static bool check_spell_list()
         ui.selection = spell;
         const std::string text = capture_screen(0);
         // Every word of the selected spell's description appears, in at most
-        // three lines. The shim's characters are no narrower than the font's.
+        // three lines.
+        if(draw_wrapped_text(spell_description(spell), 0, 1, 49, 3) != 1) return false;
         std::string words = spell_description(spell);
         for(std::size_t start = 0; start < words.size();) {
             std::size_t end = words.find(' ', start);
@@ -1189,6 +1331,7 @@ static bool check_status_pane_restore()
 int main()
 {
     if(!check_action_menu()) { std::fprintf(stderr, "Action menu layout or dungeon pane failed\n"); return 1; }
+    if(!check_help()) { std::fprintf(stderr, "Help text does not fit or is out of date\n"); return 1; }
     if(!check_spell_list()) { std::fprintf(stderr, "Spell list, selection bar or description failed\n"); return 1; }
     if(!check_character_screen()) { std::fprintf(stderr, "Character screen contents or bounds failed\n"); return 1; }
     if(!check_hunger_hud()) { std::fprintf(stderr, "HUD hunger word failed\n"); return 1; }

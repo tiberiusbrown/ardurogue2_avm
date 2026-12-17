@@ -73,8 +73,10 @@ inline uint16_t avm_millis() { return 0; }
 inline uint16_t avm_generate_random_seed() { return 0x4312; }
 
 extern uint8_t __avm_framebuffer[1024];
+inline void (*avm_test_rect_hook)(int16_t, int16_t, bool) = nullptr;
 inline void avm_test_rect(int16_t x, int16_t y, uint8_t w, uint8_t h, bool white)
 {
+    if(avm_test_rect_hook) avm_test_rect_hook(x, y, white);
     for(int16_t py = y; py < y + h; ++py)
         for(int16_t px = x; px < x + w; ++px) {
             if(px < 0 || px >= 128 || py < 0 || py >= 64) continue;

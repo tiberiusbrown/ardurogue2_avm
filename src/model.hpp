@@ -150,7 +150,7 @@ enum ItemType : uint8_t {
     X(PIERCING_BOLT, "Piercing Bolt", 3, 0, 40, Direction, Intermediate, 3, "Deals 3-5 damage to each of the first two monsters within 5 tiles.") \
     X(BANISH, "Banish", 4, 0, 60, Direction, Intermediate, 3, "Teleports the first monster within 5 tiles to another part of the floor.") \
     X(EXCHANGE, "Exchange", 4, 0, 60, Monster, Advanced, 3, "Swaps your place with a monster that you can see within 3 tiles.") \
-    X(CLEANSE, "Cleanse", 4, 0, 60, Self, Intermediate, 3, "Cures blindness, confusion or slowness, one at a time.") \
+    X(CLEANSE, "Cleanse", 4, 0, 60, Self, Intermediate, 3, "Cures blindness, confusion, or slowness, one at a time.") \
     X(FIREBURST, "Fireburst", 4, 0, 60, Direction, Advanced, 1, "Deals 3-6 fire damage in a burst up to 5 tiles away. It can burn you.") \
     X(PHASE_STEP, "Phase Step", 4, 0, 60, Direction, Intermediate, 2, "Jumps you 3 tiles ahead, or 2 if need be. Passes monsters, but not walls.") \
     X(CHAIN_LIGHTNING, "Chain Lightning", 4, 0, 60, Direction, Advanced, 1, "Deals 3-5 damage to the first monster within 5 tiles, then 3-4 to another.") \

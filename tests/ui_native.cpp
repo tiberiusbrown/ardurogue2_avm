@@ -13,6 +13,9 @@
 #include <cstring>
 #include <initializer_list>
 
+// The help screens draw through the shim's real calls.
+uint8_t __avm_framebuffer[1024] = {};
+void (*avm_test_text_hook)(int16_t, int16_t, const char*) = nullptr;
 uint8_t avm_test_buttons[16] = {};
 uint8_t avm_test_button_count = 0;
 uint8_t avm_test_button_index = 0;
@@ -253,6 +256,25 @@ static void check_menu_and_character_screen()
         require(press(AVM_BUTTON_A) == INPUT_NONE && ui.mode == PLAY &&
                 !std::memcmp(&before, &game, sizeof game),
                 "Close Door with no open door did not just report it");
+    }
+    {
+        // Help runs its own loop: into a category and a topic, through its pages,
+        // and back out one level per B to the same menu row. No turn passes.
+        open_menu_row(MENU_HELP);
+        const Game before = game;
+        const uint8_t script[] = {0, AVM_BUTTON_A, 0, AVM_BUTTON_A, 0, AVM_BUTTON_A, 0,
+                                  AVM_BUTTON_L, 0, AVM_BUTTON_B, 0, AVM_BUTTON_B, 0, AVM_BUTTON_B};
+        static_assert(sizeof script <= sizeof avm_test_buttons, "button script too long");
+        std::memcpy(avm_test_buttons, script, sizeof script);
+        avm_test_button_count = sizeof script;
+        avm_test_button_index = 0;
+        const unsigned renders = play_renders;
+        require(press(AVM_BUTTON_A) == INPUT_NONE && ui.mode == MENU && ui.selection == MENU_HELP,
+                "Help did not return to its menu row");
+        require(avm_test_button_index == sizeof script, "Help did not take each level's B");
+        require(play_renders == renders + 1 && !std::memcmp(&before, &game, sizeof game),
+                "Help did not restore the dungeon or took a turn");
+        press(AVM_BUTTON_B);
     }
     for(uint8_t dismiss : {uint8_t(AVM_BUTTON_A), uint8_t(AVM_BUTTON_B)}) {
         open_menu_row(MENU_CHARACTER);

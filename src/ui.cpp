@@ -4,6 +4,7 @@
 #include "app_state.hpp"
 #include "game.hpp"
 #include "features.hpp"
+#include "help.hpp"
 #include "inventory_view.hpp"
 #include "persistence.hpp"
 #include "render.hpp"
@@ -83,6 +84,43 @@ __attribute__((noinline)) static uint8_t choose_item_modal(
                 break;
             }
         }
+    }
+}
+
+// The help library: categories, then topics, then a topic's pages. B steps back
+// out one level, and reading takes no turn.
+__attribute__((noinline)) static void help_modal()
+{
+    uint8_t depth = 0, category = 0, topic = 0, page = 0;
+    for(;;) {
+        const uint8_t pages = render_help(depth, category, topic, page);
+        avm_display(false);
+        uint8_t edges, direction;
+        do {
+            avm_idle();
+            uint8_t buttons = avm_buttons();
+            edges = static_cast<uint8_t>(buttons & ~ui.previous_buttons);
+            ui.previous_buttons = buttons;
+            direction = directional_press(buttons, edges);
+        } while(!direction && !(edges & (AVM_BUTTON_A | AVM_BUTTON_B)));
+        if(edges & AVM_BUTTON_B) {
+            if(!depth) return;
+            --depth;
+            continue;
+        }
+        const HelpCategory AVM_PROGMEM& group = help_categories[category];
+        uint8_t& cursor = depth == 0 ? category : depth == 1 ? topic : page;
+        const uint8_t count = depth == 0 ? HELP_CATEGORIES : depth == 1 ? group.topic_count : pages;
+        // Pages also turn with left and right.
+        const bool previous = direction == AVM_BUTTON_U || (depth == 2 && direction == AVM_BUTTON_L);
+        const bool next = direction == AVM_BUTTON_D || (depth == 2 && direction == AVM_BUTTON_R);
+        if(edges & AVM_BUTTON_A) {
+            if(depth == 2) {
+                if(page + 1 < count) ++page;
+            } else if(++depth == 1) topic = 0;
+            else page = 0;
+        } else if(previous && cursor) --cursor;
+        else if(next && cursor + 1 < count) ++cursor;
     }
 }
 
@@ -576,6 +614,10 @@ __attribute__((noinline)) InputAction handle_input(uint8_t buttons)
             }
             case MENU_CLOSE_DOOR: pending = begin_close_door(); break;
             case MENU_CHARACTER: ui.mode = CHARACTER; status_clear(); break;
+            case MENU_HELP:
+                help_modal();
+                render_play(); // The menu reopens beside the dungeon.
+                break;
             case MENU_MAP: ui.mode = FULL_MAP; break;
             case MENU_SAVE:
                 save_resumable_game();

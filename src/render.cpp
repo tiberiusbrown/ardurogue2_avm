@@ -7,6 +7,7 @@
 #include "feature_icons.hpp"
 #include "render.hpp"
 #include "status.hpp"
+#include "text.hpp"
 #include "world.hpp"
 
 namespace rogue {
@@ -887,7 +888,7 @@ __attribute__((noinline)) static void render_menu()
     static const char AVM_PROGMEM* const AVM_PROGMEM names[] = {
         F("Wait/Search"), F("Use Item"), F("Cast Spell"), F("Throw/Shoot"), F("Drop Item"),
         F("Close Door"),
-        F("Character"), F("Full Map"), F("Companions"), F("Save & Exit"), F("Abandon Game")
+        F("Character"), F("Full Map"), F("Companions"), F("Help"), F("Save & Exit"), F("Abandon Game")
     };
     static_assert(sizeof names / sizeof names[0] == MENU_ENTRIES, "menu rows");
     // Only the right pane is replaced; the dungeon stays in the framebuffer.
@@ -1147,25 +1148,6 @@ __attribute__((noinline)) static void render_direction_prompt()
     draw_button(72, 57, 1, F("Back"));
 }
 
-// Word-wraps a flash string across the screen, seven pixels to a line.
-static void draw_wrapped(uint8_t y, const char AVM_PROGMEM* text)
-{
-    uint8_t x = 1;
-    char word[16];
-    while(*text) {
-        uint8_t n = 0;
-        while(*text && *text != ' ' && n < sizeof word - 1) word[n++] = *text++;
-        while(*text == ' ') ++text;
-        word[n] = 0;
-        const uint8_t width = static_cast<uint8_t>(avm_draw_text(128, y, word).x - 128); // Measure offscreen.
-        if(x > 1 && x + width > 128) {
-            x = 1;
-            y = static_cast<uint8_t>(y + 7);
-        }
-        x = static_cast<uint8_t>(avm_draw_text(x, y, word).x + 3);
-    }
-}
-
 constexpr uint8_t SPELL_ROWS = 4;
 
 __attribute__((noinline)) static void render_spells()
@@ -1199,7 +1181,7 @@ __attribute__((noinline)) static void render_spells()
         avm_draw_filled_rect_white(126, static_cast<uint8_t>(9 + 32 * top / known), 2,
                                    32 * SPELL_ROWS / known);
     avm_draw_filled_rect_white(0, 42, 128, 1);
-    draw_wrapped(49, spell_description(ui.selection)); // Three lines at most.
+    draw_wrapped_text(spell_description(ui.selection), 0, 1, 49, 3);
 }
 
 __attribute__((noinline)) static void render_spell_target()
